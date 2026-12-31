@@ -1,5 +1,5 @@
-// One pool of glowing points for everything small that moves: embers, sparks,
-// wisp trails, pulse bursts and drifting motes. One draw call.
+// One pool of glowing points for everything small that moves: sparks, steam,
+// wing-tip trails, flashes and drifting rain mist. One draw call.
 import * as THREE from 'three';
 
 const VERTEX = `
@@ -9,7 +9,7 @@ uniform float uScale;
 varying vec4 vColor;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  float haze = exp(-0.00055 * mv.z * mv.z);
+  float haze = exp(-0.00004 * mv.z * mv.z);
   vColor = vec4(aColor.rgb, aColor.a * haze);
   gl_PointSize = min(aSize * uScale / max(0.1, -mv.z), uScale * 0.032);
   gl_Position = projectionMatrix * mv;
@@ -48,6 +48,7 @@ export class Particles {
   private sizes: Float32Array;
   private geometry = new THREE.BufferGeometry();
   private material: THREE.ShaderMaterial;
+  private scale = { value: 600 };
   private static STRIDE = 14;
 
   constructor(capacity: number) {
@@ -62,7 +63,7 @@ export class Particles {
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
-      uniforms: { uScale: { value: 600 } },
+      uniforms: { uScale: this.scale },
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       transparent: true,
@@ -143,6 +144,6 @@ export class Particles {
     (this.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.attributes.aColor as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
-    this.material.uniforms.uScale.value = viewHeight / (2 * Math.tan((fovDegrees * Math.PI) / 360));
+    this.scale.value = viewHeight / (2 * Math.tan((fovDegrees * Math.PI) / 360));
   }
 }
