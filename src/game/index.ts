@@ -25,7 +25,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import type { Game, GameDefinition, InputState, Kit, RunOptions } from '../platform/kit/types';
+import type { Game, GameDefinition, HudLayout, InputState, Kit, RunOptions } from '../platform/kit/types';
 import { Airship, STRIKE_RADIUS } from './airship';
 import { createSound } from './audio';
 import { Balloons } from './balloons';
@@ -144,6 +144,8 @@ function setup(kit: Kit): Game {
   let cranking = false;
   let crankTime = 0;
   let over = false;
+  /** The kit's layout while the end card is up. It is replaced when the player goes back to the title. */
+  let endCard: HudLayout | null = null;
   let won = false;
   let night: Night = FIRST_NIGHT;
   let harm = night.harm;
@@ -244,6 +246,8 @@ function setup(kit: Kit): Game {
     if (over) return;
     over = true;
     won = win;
+    endCard = null;
+    kit.hud.say('');
     sound.play(win ? 'win' : 'lose');
     sound.crank(0);
     kit.store.set('best', Math.max(Math.floor(score), Number(kit.store.get('best')) || 0));
@@ -767,11 +771,14 @@ function setup(kit: Kit): Game {
   // ---- drawing, with a soft glow on everything bright --------------------------
   let composer: EffectComposer | null = null;
   const drawn = new THREE.Vector2();
+  /** The pixel ratio the composer took from the renderer when it was made. It multiplies every size it is given by this. */
+  let composerRatio = 1;
   let composedAt = '';
   const render = (renderer: THREE.WebGLRenderer) => {
     if (kit.quality === 'low') { renderer.render(scene, camera); return; }
     renderer.getDrawingBufferSize(drawn);
     if (!composer) {
+      composerRatio = renderer.getPixelRatio();
       composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(drawn.x, drawn.y, { type: THREE.HalfFloatType, samples: kit.quality === 'high' ? 4 : 0 }));
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(new ShaderPass(CAP));
@@ -779,7 +786,7 @@ function setup(kit: Kit): Game {
       composer.addPass(new OutputPass());
     }
     const key = `${drawn.x}x${drawn.y}`;
-    if (key !== composedAt) { composedAt = key; composer.setSize(drawn.x, drawn.y); }
+    if (key !== composedAt) { composedAt = key; composer.setSize(drawn.x / composerRatio, drawn.y / composerRatio); }
     composer.render();
   };
 
@@ -983,6 +990,11 @@ function setup(kit: Kit): Game {
       // Title and end screens: the city stays alive behind the card.
       live = false;
       cranking = false;
+      if (over) {
+        // The end card gives way to the title only through the kit clearing its display, which makes a new layout.
+        const now = kit.hud.layout();
+        if (endCard && now !== endCard) { over = false; won = false; } else endCard = now;
+      }
       if (!over && !staged) stage();
       mover.velocity.multiplyScalar(Math.max(0, 1 - dt * 4));
       yaw += dt * (kit.reducedMotion ? 0.03 : 0.09);
@@ -1009,6 +1021,7 @@ function setup(kit: Kit): Game {
     },
     resize() {
       // A phone that is turned over, paused or in the middle of anything, is framed for its new shape at once.
+      if (endCard) endCard = kit.hud.layout();
       if (!live) return;
       if (farewell <= 0) placeCamera(0, false);
       if (time > 0 && farewell <= 0) showHud(null);

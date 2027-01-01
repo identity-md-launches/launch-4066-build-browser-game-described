@@ -149,7 +149,8 @@ How the mechanics meet:
 
 - **Battery** pays for flashes and keeps the cold out. Coils, cells, winches and skims refill it.
 - **Skims**: pass within 6.2 m of a spark balloon without touching it. Each gives a third of Static, a tenth of the
-  battery and a boost back. Touching one costs health and a third of Static. Popping one is safe and wastes it.
+  battery and a boost back. Touching one costs health and a third of Static. Popping one is safe and wastes it. A new
+  one goes up on the same line after 28 seconds, once she is more than 34 m away.
 - **Arc**: with Static full, Flash drops every Magpie, Shrike and balloon near her and frees a winch in reach.
 - **Surge**: Boost on the bright band while cranking adds 16%. A slip costs 8% and wakes the whole roof.
 - **Magpies** hold the roofs on foot. **Shrikes** hold the air: they dive at a flying rigger, and over a roof they cry
@@ -187,6 +188,19 @@ The stage before ran a simpler bot more widely: Light air 9 of 9, Steady wind 5 
 changed no difficulty number. Its bot also times surges, which is why it finishes sooner. One win a night shows that
 each night can be won, not how often.
 
+### Revision after review
+
+| Report | What was found | Change and check |
+| --- | --- | --- |
+| Title and characters | The game does not use Gotham Blackout, Batman, the Joker or the Bat-Signal | Kept original on purpose, see the overview |
+| Glow drawn at the pixel ratio twice | True: at 390 by 844 and ratio 2 the targets were 1560 by 3376 for a 780 by 1688 buffer | Sizes are divided by the ratio the composer holds. Real WebGL now allocates 780 by 1688 |
+| Title not restaged after a run | True: the camera stayed at street level, 4.9 m up | The title picture returns (camera at 68.1 m, as on first load) at 1280 by 720 and 390 by 844. Waiting on the end card or turning the phone leaves the end card's picture alone |
+| Balloons never return | True: a popped one stayed gone for the run | Refilled as described under Skims. Tested alone: none returns while she stands at its mooring |
+| Not seen in a browser | Title and glide drawn on High at 1280 by 720, and with touch at 390 by 844 and 844 by 390 | Markers, read-outs and notices are clear of the kit's buttons, nothing is cut off, no console error. 457,000 to 512,000 triangles, 299 to 341 draw calls. A player who does nothing on Light air loses at 112.0 s |
+
+The full play-through by the bot was not repeated after this revision, and the returning balloons make a long run
+slightly busier.
+
 ### Better Interface review
 
 | Domain | Coverage | Outcome |
@@ -202,7 +216,7 @@ Findings, all fixed in this stage:
 
 | Severity | Where | What was wrong | Change |
 | --- | --- | --- | --- |
-| MEDIUM | `src/game/index.ts:1010` | turning a phone left Juno badly framed until she moved | the camera is placed again at once |
+| MEDIUM | `resize` in `src/game/index.ts` | turning a phone left Juno badly framed until she moved | the camera is placed again at once |
 | MEDIUM | `src/game/overlay.ts:175` | markers sat on top of the thing she had reached | hidden within 9 m |
 | MEDIUM | `src/game/machines.ts:100` | each new lamp slowed every pixel | generators and Beacon share one light, the airship borrows a torch's |
 | LOW | `src/game/birds.ts:73` | a gull could fill the view | hidden close to the lens |
