@@ -62,8 +62,10 @@ export interface Layout {
   cells: Spot[];
   start: Spot;
   beacon: Spot;
-  /** Roofs the Magpies walk, with how many of them. */
-  guarded: Array<{ roof: Roof; count: number }>;
+  /** Roofs the Magpies walk, with how many of them. Late ones only drop in with the airship. */
+  guarded: Array<{ roof: Roof; count: number; late: boolean }>;
+  /** The winches that will hold the airship over the Beacon. */
+  winches: Spot[];
   /** Where spark balloons are tied. */
   moorings: Spot[];
 }
@@ -75,6 +77,7 @@ const COILS: Array<[number, number, number, number]> = [
   [2, -3, 58, 2], [-3, -3, 64, 2],
 ];
 const START: [number, number, number] = [0, 5, 66];
+const WINCHES: Array<[number, number]> = [[0, 2], [2, -1], [-2, -1]];
 
 export function districtAt(x: number, z: number): number {
   if (Math.hypot(x, z) < PITCH * 1.05) return COURT;
@@ -97,7 +100,8 @@ export function planCity(): Layout {
   const coils: Spot[] = [];
   const cells: Spot[] = [];
   const moorings: Spot[] = [];
-  const guarded: Array<{ roof: Roof; count: number }> = [];
+  const guarded: Array<{ roof: Roof; count: number; late: boolean }> = [];
+  const winches: Spot[] = [];
   let start: Spot = { x: 0, y: 0, z: 0, district: 0 };
   let beacon: Spot = { x: 0, y: 0, z: 0, district: COURT };
 
@@ -146,12 +150,12 @@ export function planCity(): Layout {
       if (use === 'generator') {
         generators.push({ x, y: height, z, district });
         box(x, z, 5.4, 3.4, height, height + 3, false);
-        guarded.push({ roof, count: 2 });
+        guarded.push({ roof, count: 2, late: false });
         props.push({ kind: 'mast', x: x + 10, y: height, z: z - 10, turn: 0, district, tint: 0 });
       } else if (use === 'coil') {
         coils.push({ x, y: height, z, district: COILS[coil][3] });
         cells.push({ x: x + 11, y: height, z: z + 11, district });
-        guarded.push({ roof, count: coil === 0 ? 1 : 2 });
+        guarded.push({ roof, count: coil === 0 ? 1 : 2, late: false });
         for (const [sx, sz] of [[-1, 1], [1, -1]]) furnish(roof, x + sx * 5.2, z + sz * 5);
       } else if (use === 'start') {
         start = { x: x, y: height, z: z + 3, district };
@@ -164,7 +168,7 @@ export function planCity(): Layout {
         roofs.push({ col, row, x, z, w: 21, d: 21, top: second.top, district, use, solid: second, style: 0, tint: roof.tint });
         roofs.push({ col, row, x, z, w: 12, d: 12, top: third.top, district, use, solid: third, style: 0, tint: roof.tint });
         beacon = { x, y: third.top, z, district };
-        guarded.push({ roof, count: 3 });
+        guarded.push({ roof, count: 3, late: false });
       } else {
         const reachX = w / 2 - 5;
         const reachZ = d / 2 - 5;
@@ -180,6 +184,25 @@ export function planCity(): Layout {
     }
   }
 
+  // A winch goes on the clearest spot of its roof.
+  for (const [col, row] of WINCHES) {
+    const roof = roofs.find((r) => r.col === col && r.row === row);
+    if (!roof) continue;
+    let best = { x: roof.x, z: roof.z };
+    let room = -1;
+    for (let i = 0; i < 49; i += 1) {
+      const x = roof.x + ((i % 7) / 3 - 1) * (roof.w / 2 - 4);
+      const z = roof.z + (Math.floor(i / 7) / 3 - 1) * (roof.d / 2 - 4);
+      let clear = 9;
+      for (const p of props) if (p.y === roof.top) clear = Math.min(clear, Math.hypot(p.x - x, p.z - z) - (p.kind === 'sign' ? 5 : 0));
+      for (const p of [...drafts, ...cells]) if (p.y === roof.top) clear = Math.min(clear, Math.hypot(p.x - x, p.z - z));
+      if (clear > room + 0.2) { room = clear; best = { x, z }; }
+    }
+    winches.push({ x: best.x, y: roof.top, z: best.z, district: roof.district });
+    box(best.x, best.z, 1.7, 1.7, roof.top, roof.top + 1.5, false);
+    guarded.push({ roof, count: 1, late: true });
+  }
+
   // Balloons hang over the streets between towers, at the height a wing passes.
   const plain = roofs.filter((r) => r.use !== 'beacon');
   for (const roof of plain) {
@@ -189,7 +212,7 @@ export function planCity(): Layout {
     const y = (roof.top + next.top) / 2 + 3 + rand() * 9;
     moorings.push({ x: (roof.x + next.x) / 2 + (rand() - 0.5) * 6, y, z: (roof.z + next.z) / 2 + (rand() - 0.5) * 6, district: roof.district });
   }
-  return { roofs, solids, props, drafts, generators, coils, cells, start, beacon, guarded, moorings };
+  return { roofs, solids, props, drafts, generators, coils, cells, start, beacon, guarded, winches, moorings };
 }
 
 export interface Contact { solid: Solid; nx: number; nz: number }

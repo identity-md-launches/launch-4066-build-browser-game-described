@@ -24,6 +24,8 @@ export interface Machines {
   coils: Array<Pickup & { district: number }>;
   cells: Pickup[];
   beaconLit: boolean;
+  /** 0 to 1: how far round the Beacon's own crank is. */
+  beaconCharge: number;
   reset(): void;
   update(dt: number, time: number, juno: Point, ready: boolean, particles: Particles): void;
 }
@@ -138,6 +140,7 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
   const haloMaterial = new THREE.SpriteMaterial({ map: glowTexture(kit), color: 0xffb858, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
   const cellMeshes = cells.map(() => {
     const mesh = new THREE.Mesh(jarShape, cellPaint);
+    mesh.name = 'cell';
     mesh.castShadow = true;
     const halo = new THREE.Sprite(haloMaterial);
     halo.scale.setScalar(2);
@@ -189,12 +192,13 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
 
   let shine = 0;
   const machines: Machines = {
-    generators, coils, cells, beaconLit: false,
+    generators, coils, cells, beaconLit: false, beaconCharge: 0,
     reset() {
       for (const g of generators) { g.running = false; g.fitted = 0; g.charge = 0; }
       for (const c of coils) c.taken = false;
       for (const c of cells) c.taken = false;
       machines.beaconLit = false;
+      machines.beaconCharge = 0;
       shine = 0;
     },
     update(dt, time, juno, ready, particles) {
@@ -238,14 +242,14 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
       });
       shine += ((machines.beaconLit ? 1 : 0) - shine) * Math.min(1, dt * 1.4);
       const pulse = ready && !machines.beaconLit ? 0.5 + 0.5 * Math.sin(time * 3) : 0;
-      lensPaint.emissiveIntensity = 0.05 + pulse * 1.6 + shine * 5;
+      lensPaint.emissiveIntensity = 0.05 + pulse * 1.6 + machines.beaconCharge * 3 + shine * 5;
       rayMaterial.opacity = shine * 0.3;
       sweep.visible = shine > 0.01;
       sweep.rotation.y = time * (kit.reducedMotion ? 0.15 : 0.45);
       guide.mesh.visible = ready && !machines.beaconLit;
       guide.material.opacity = 0.16 + pulse * 0.16;
-      beaconLight.intensity = pulse * 60 + shine * 900;
-      lens.rotation.y = time * 0.3;
+      beaconLight.intensity = pulse * 60 + machines.beaconCharge * 240 + shine * 900;
+      lens.rotation.y += dt * (0.3 + machines.beaconCharge * 5 + shine * 1.5);
     },
   };
   return machines;

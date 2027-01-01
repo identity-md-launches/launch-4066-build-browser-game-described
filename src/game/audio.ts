@@ -4,7 +4,8 @@
 import type { Kit } from '../platform/kit/types';
 import type { MoveEvent } from './mover';
 
-export type SoundName = MoveEvent | 'flash' | 'dud' | 'shock' | 'pop' | 'hurt' | 'noticed' | 'swing' | 'stomp' | 'daze' | 'coil' | 'fit' | 'cell' | 'power' | 'thunder' | 'low' | 'win' | 'lose';
+export type SoundName = MoveEvent | 'flash' | 'dud' | 'shock' | 'pop' | 'hurt' | 'noticed' | 'swing' | 'stomp' | 'daze' | 'coil' | 'fit' | 'cell' | 'power' | 'thunder' | 'low' | 'win' | 'lose'
+  | 'skim' | 'full' | 'arc' | 'lock' | 'dive' | 'call' | 'crash' | 'surge' | 'slip' | 'marked' | 'bolt' | 'cable' | 'horn';
 
 export interface SoundState {
   /** Districts running, 0 to 3. */
@@ -17,6 +18,10 @@ export interface SoundState {
   engine: number;
   /** 0 to 1: how much trouble she is in. */
   danger: number;
+  /** 0 to 1: how close the airship's engines are. */
+  ship: number;
+  /** The airship is over the Beacon: the score goes to double time. */
+  siege: boolean;
 }
 
 export interface Sound {
@@ -87,6 +92,8 @@ export function createSound(kit: Kit): Sound {
   const rumble = air('lowpass', 95, 0.5);
   const hum = drone('sawtooth', 100, 700);
   const engine = drone('sawtooth', 55, 260);
+  const ship = drone('sawtooth', 41, 170);
+  const throb = drone('sawtooth', 43.4, 150);
   const whine = drone('triangle', 220, 2600);
   const pad = CHORDS[0].map((n) => [-6, 7].map((cents) => {
     const voice = drone('sawtooth', note(n), 420);
@@ -165,6 +172,23 @@ export function createSound(kit: Kit): Sound {
     }],
     ['thunder', (now) => { puff('lowpass', 260, 60, now + 0.6, 3.4, 0.5, 0.6, 0.3); puff('lowpass', 500, 90, now + 0.9, 1.3, 0.24, 0.5, 0.05); }],
     ['low', (now) => { tone('square', 880, 880, now, 0.07, 0.05, 0.2); tone('square', 660, 660, now + 0.13, 0.1, 0.05, 0.2); }],
+    ['skim', (now) => { tone('sawtooth', 300, 2400, now, 0.2, 0.05, 0.6, 0.02); [24, 31].forEach((n, i) => tone('sine', note(n), note(n + 1), now + i * 0.06, 0.3, 0.09, 0.7)); }],
+    ['full', (now) => { [12, 19, 24, 31].forEach((n, i) => tone('sawtooth', note(n), note(n), now + i * 0.05, 0.35, 0.05, 0.7)); }],
+    ['arc', (now) => {
+      for (let i = 0; i < 7; i += 1) tone('sawtooth', 2600 - i * 240, 140, now + i * 0.03, 0.13, 0.13, 0.6, 0.002);
+      puff('highpass', 1800, 500, now, 0.7, 0.5, 0.7, 0.002);
+      tone('sine', 150, 28, now, 0.9, 0.6, 0.4);
+    }],
+    ['lock', (now) => { [0, 0.16, 0.32].forEach((t) => tone('square', 1040, 1240, now + t, 0.1, 0.07, 0.5)); }],
+    ['dive', (now) => { tone('sawtooth', 1500, 420, now, 0.85, 0.12, 0.5, 0.05); puff('bandpass', 2200, 600, now, 0.85, 0.28, 0.3, 0.15, 1.6); }],
+    ['call', (now) => { [0, 0.2, 0.4].forEach((t) => tone('sawtooth', 1350, 820, now + t, 0.17, 0.09, 0.9, 0.02)); }],
+    ['crash', (now) => { puff('lowpass', 1600, 120, now, 0.7, 0.6, 0.5, 0.003); tone('triangle', 420, 60, now, 0.5, 0.3, 0.5); tone('square', 240, 90, now + 0.06, 0.2, 0.08, 0.5); }],
+    ['surge', (now) => { tone('sawtooth', 220, 880, now, 0.2, 0.09, 0.5); [19, 26].forEach((n, i) => tone('triangle', note(n), note(n), now + 0.05 + i * 0.05, 0.35, 0.14, 0.6)); }],
+    ['slip', (now) => { tone('square', 210, 70, now, 0.28, 0.16, 0.4); puff('bandpass', 1500, 400, now, 0.3, 0.4, 0.6, 0.003, 2.5); }],
+    ['marked', (now) => { [0, 0.22, 0.44, 0.62, 0.78, 0.9].forEach((t) => tone('square', 700, 700, now + t, 0.07, 0.09, 0.3)); }],
+    ['bolt', (now) => { puff('highpass', 3200, 300, now, 0.6, 0.7, 0.7, 0.001); tone('sine', 130, 24, now, 1.3, 0.75, 0.5); puff('lowpass', 700, 70, now + 0.05, 1.8, 0.5, 0.7); }],
+    ['cable', (now) => { tone('sawtooth', 90, 900, now, 0.5, 0.14, 0.8); puff('highpass', 900, 5200, now, 0.6, 0.4, 0.6, 0.004); tone('sine', 70, 30, now + 0.1, 1, 0.55, 0.4); [7, 12, 19].forEach((n, i) => tone('triangle', note(n), note(n), now + 0.25 + i * 0.09, 1.2, 0.13, 0.9)); }],
+    ['horn', (now) => { [-14, -7, -2].forEach((n) => tone('sawtooth', note(n), note(n - 0.3), now, 2.6, 0.13, 0.9, 0.35)); tone('sine', 41, 39, now, 2.8, 0.5, 0.4, 0.3); }],
     ['win', (now) => { [0, 7, 12, 16, 19, 24, 28, 31].forEach((n, i) => tone('triangle', note(n), note(n), now + i * 0.13, 2.8, 0.14, 1)); tone('sine', 55, 55, now, 3.4, 0.4, 0.3, 0.3); }],
     ['lose', (now) => { [10, 7, 3, 0].forEach((n, i) => tone('triangle', note(n), note(n - 0.4), now + i * 0.3, 1.7, 0.16, 0.9, 0.03)); tone('sine', 70, 30, now, 1.4, 0.4, 0.3); }],
   ]);
@@ -180,14 +204,17 @@ export function createSound(kit: Kit): Sound {
     const tense = state.danger > 0.5;
     if (beat === 0) pad.forEach((pair, i) => pair.forEach((v) => v.osc.frequency.setTargetAtTime(note(chord[i]), at, 0.25)));
     if (beat % 8 === 0 || beat === 6 || (state.lit > 0 && beat === 11)) tone('triangle', note(BASS[bar] - 12), note(BASS[bar] - 12), at, 0.42, 0.17, 0.05, 0.01);
-    const gap = state.lit > 1 || tense ? 1 : 2;
+    const gap = state.lit > 1 || tense || state.siege ? 1 : 2;
     if (beat % gap === 0) {
       const pitch = note(chord[PATTERN[Math.floor(step / gap) % 8]] + 12);
       tone('triangle', pitch, pitch, at, 0.34, 0.032 + state.lit * 0.008, 0.6, 0.005);
     }
     if (state.lit > 0 || tense) puff('highpass', 6500, 6500, at, 0.035, beat % 4 === 2 ? 0.05 : 0.02, 0.05, 0.002);
-    if (tense && beat % 4 === 0) tone('sine', 120, 45, at, 0.18, 0.32, 0.05, 0.004);
+    if ((tense || state.siege) && beat % 4 === 0) tone('sine', 120, 45, at, 0.18, 0.32, 0.05, 0.004);
     if (state.lit > 1 && beat === 8) tone('sine', note(chord[3] + 24), note(chord[3] + 24), at, 1.2, 0.035, 0.9, 0.02);
+    // Under the airship: a tolling bass and a snare that will not settle.
+    if (state.siege && (beat === 4 || beat === 12 || beat === 15)) puff('bandpass', 1700, 900, at, 0.12, 0.13, 0.3, 0.002);
+    if (state.siege && beat === 0) tone('sawtooth', note(BASS[bar] - 24), note(BASS[bar] - 24), at, 1.4, 0.09, 0.5, 0.03);
     step += 1;
   };
 
@@ -202,6 +229,8 @@ export function createSound(kit: Kit): Sound {
       rush.gain.gain.setTargetAtTime(state.rush * state.rush * 0.3, now, 0.12);
       hum.gain.gain.setTargetAtTime(Math.max(0, state.hum) * 0.05 * (0.7 + 0.3 * Math.sin(clock * 37)), now, 0.05);
       engine.gain.gain.setTargetAtTime(state.engine * 0.16, now, 0.2);
+      ship.gain.gain.setTargetAtTime(state.ship * 0.12, now, 0.3);
+      throb.gain.gain.setTargetAtTime(state.ship * 0.12, now, 0.3);
       pad.forEach((pair) => pair.forEach((v) => {
         v.gain.gain.setTargetAtTime(0.011 + state.lit * 0.002, now, 1);
         v.filter.frequency.setTargetAtTime(380 + state.lit * 330 + state.danger * 300, now, 0.6);
@@ -209,7 +238,7 @@ export function createSound(kit: Kit): Sound {
       if (nextStep < now - 0.5) nextStep = now + 0.05;
       while (nextStep < now + 0.18) {
         playStep(state, nextStep);
-        nextStep += STEP;
+        nextStep += state.siege ? STEP * 0.9 : STEP;
       }
     },
     crank(progress) {

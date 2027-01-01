@@ -9,7 +9,10 @@ import type { HudLayout } from '../platform/kit/types';
 import { hudRoom, keepClear } from './hudroom';
 import type { Point } from './layout';
 
-export interface Marker { at: Point; label: string; kind: 'coil' | 'generator' | 'beacon' }
+export interface Marker { at: Point; label: string; kind: 'coil' | 'generator' | 'winch' | 'cell' | 'beacon' }
+
+/** A few words that float up from where something happened. */
+export interface Pop { at: Point; text: string; life: number }
 
 export interface OverlayState {
   camera: THREE.PerspectiveCamera;
@@ -21,8 +24,15 @@ export interface OverlayState {
   /** 1 while the battery is out. */
   cold: number;
   hook: Point | null;
-  dial: { at: Point; progress: number } | null;
+  /** The crank: how far round it is, and the needle and bright band of a surge, both 0 to 1 round the dial. */
+  dial: { at: Point; progress: number; needle: number; band: number; width: number; live: boolean } | null;
   notice: number;
+  /** 0 to 1: how long the searchlight has had her. */
+  watch: number;
+  /** A bolt is on its way to where she stands. */
+  marked: boolean;
+  threats: Array<{ at: Point; heat: number }>;
+  pops: Pop[];
   reducedMotion: boolean;
   time: number;
 }
@@ -30,7 +40,8 @@ export interface OverlayState {
 const INK = '#f6ead2';
 const SHADE = 'rgba(6, 22, 27, 0.72)';
 const LINE = '#7ff3e0';
-const COLOURS = { coil: '#ffb070', generator: '#ff7d50', beacon: '#ffe09a' };
+const ALARM = '#ff6a40';
+const COLOURS = { coil: '#ffb070', generator: '#ff7d50', winch: '#ff9f7a', cell: '#ffd27a', beacon: '#ffe09a' };
 const FONT = '600 13px ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif';
 const view = new THREE.Vector3();
 
@@ -58,6 +69,17 @@ function icon(ctx: CanvasRenderingContext2D, kind: Marker['kind'], x: number, y:
     for (const [px, py] of bolt) ctx.lineTo(x + px * r, y + py * r);
     ctx.closePath();
     ctx.fill();
+  } else if (kind === 'cell') {
+    // A battery, with its cap.
+    ctx.strokeRect(x - r * 0.5, y - r * 0.6, r, r * 1.4);
+    ctx.fillRect(x - r * 0.22, y - r, r * 0.44, r * 0.3);
+    ctx.fillRect(x - r * 0.28, y, r * 0.56, r * 0.6);
+  } else if (kind === 'winch') {
+    // A cable and the hook that holds it.
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x, y);
+    ctx.arc(x - r * 0.35, y + r * 0.2, r * 0.45, -0.4, Math.PI * 1.05);
+    ctx.stroke();
   } else {
     ctx.arc(x, y, r * 0.35, 0, Math.PI * 2);
     ctx.fill();
@@ -191,25 +213,85 @@ export function drawOverlay(canvas: HTMLCanvasElement, layout: HudLayout, s: Ove
   if (s.dial) {
     const at = project(s.dial.at);
     if (at.ahead) {
-      const x = Math.max(clear.l + 40, Math.min(clear.r - 40, at.x));
-      const y = Math.max(clear.t + 40, Math.min(clear.b - 40, at.y));
+      const x = Math.max(clear.l + 46, Math.min(clear.r - 46, at.x));
+      const y = Math.max(clear.t + 72, Math.min(clear.b - 46, at.y));
       arc(x, y, 26, 9, SHADE, 0, Math.PI * 2);
       arc(x, y, 26, 5, COLOURS.beacon, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, s.dial.progress));
+      // The surge: a bright band to catch the needle in.
+      const start = -Math.PI / 2;
+      const middle = start + s.dial.band * Math.PI * 2;
+      const half = s.dial.width * Math.PI;
+      arc(x, y, 37, 9, SHADE, 0, Math.PI * 2);
+      if (s.dial.live) arc(x, y, 37, 6, LINE, middle - half, middle + half);
+      const n = start + s.dial.needle * Math.PI * 2;
+      ctx.strokeStyle = s.dial.live ? INK : ALARM;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(n) * 31, y + Math.sin(n) * 31);
+      ctx.lineTo(x + Math.cos(n) * 43, y + Math.sin(n) * 43);
+      ctx.stroke();
       word(`${Math.round(s.dial.progress * 100)}%`, x, y);
     }
   }
 
-  // Seen: a torch-coloured bar that fills until he is sure.
-  if (s.notice > 0.05) {
+  // A Shrike lining up: a red chevron on it, or at the edge of the view on its side.
+  for (const threat of s.threats) {
+    const p = project(threat.at);
+    let { x, y } = p;
+    const inside = p.ahead && x > l && x < r && y > t && y < b;
+    const cx = (l + r) / 2;
+    const cy = (t + b) / 2;
+    const dx = p.ahead ? x - cx : (view.x >= 0 ? 1 : -1) * w;
+    const dy = p.ahead ? y - cy : -h * 0.1;
+    const angle = inside ? Math.PI / 2 : Math.atan2(dy, dx);
+    if (!inside) {
+      const k = 1 / Math.max(Math.abs(Math.cos(angle)) / ((r - l) / 2), Math.abs(Math.sin(angle)) / ((b - t) / 2));
+      x = cx + Math.cos(angle) * k * 0.86;
+      y = cy + Math.sin(angle) * k * 0.86;
+    } else y -= 34;
+    const beat = threat.heat >= 1 || s.reducedMotion ? 1 : 0.75 + 0.25 * Math.sin(s.time * 24);
+    const big = (13 + threat.heat * 6) * beat;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(big, 0);
+    ctx.lineTo(-big * 0.7, -big * 0.85);
+    ctx.lineTo(-big * 0.25, 0);
+    ctx.lineTo(-big * 0.7, big * 0.85);
+    ctx.closePath();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = SHADE;
+    ctx.stroke();
+    ctx.fillStyle = threat.heat >= 1 ? ALARM : '#ffb070';
+    ctx.fill();
+    ctx.restore();
+    word(threat.heat >= 1 ? 'Dodge' : 'Shrike', Math.max(clear.l + 26, Math.min(clear.r - 26, x)), inside ? y - big - 10 : y + big + 14);
+  }
+
+  // What just happened, rising from where it happened.
+  s.pops.forEach((pop, i) => {
+    const p = project(pop.at);
+    if (!p.ahead || pop.life <= 0) return;
+    const half = ctx.measureText(pop.text).width / 2 + 4;
+    ctx.globalAlpha = Math.min(1, pop.life * 2);
+    word(pop.text, Math.max(clear.l + half, Math.min(clear.r - half, p.x)), Math.max(clear.t + 44, Math.min(clear.b - 10, p.y - (1.4 - pop.life) * (s.reducedMotion ? 0 : 34) - i * 17)));
+    ctx.globalAlpha = 1;
+  });
+
+  // The top row: a bolt coming, then the searchlight, then a torch. One at a time, worst first.
+  const row = (text: string, level: number, hot: boolean) => {
     const wide = Math.min(150, (clear.r - clear.l) * 0.5);
     const x = (clear.l + clear.r) / 2;
     const y = clear.t + 10;
-    const sure = s.notice >= 1;
     ctx.fillStyle = SHADE;
     ctx.fillRect(x - wide / 2 - 3, y + 10, wide + 6, 10);
-    ctx.fillStyle = sure ? '#ff6a40' : '#ffdf9a';
-    ctx.fillRect(x - wide / 2, y + 13, wide * Math.min(1, s.notice), 4);
-    word(sure ? 'Magpies on to you' : 'In the torchlight', x, y);
-  }
+    ctx.fillStyle = hot ? ALARM : '#ffdf9a';
+    ctx.fillRect(x - wide / 2, y + 13, wide * Math.min(1, level), 4);
+    word(text, x, y);
+  };
+  if (s.marked) row('Bolt coming, get clear', 1, true);
+  else if (s.watch > 0.05) row('In the searchlight', s.watch, s.watch > 0.7);
+  else if (s.notice > 0.05) row(s.notice >= 1 ? 'Magpies on to you' : 'In the torchlight', s.notice, s.notice >= 1);
   ctx.restore();
 }

@@ -34,6 +34,10 @@ interface Magpie {
   stride: number;
   moving: number;
   sway: number;
+  /** Comes down from the airship: not there until it is. */
+  late: boolean;
+  /** Metres still to slide down the rope. */
+  drop: number;
 }
 
 const SIGHT = 17;
@@ -48,6 +52,7 @@ export class Magpies {
   /** 0 to 1: how sure the nearest Magpie is that someone is there. */
   notice = 0;
   chasing = 0;
+  private siege = false;
 
   constructor(kit: Kit, scene: THREE.Scene, plan: Layout, private ground: Ground) {
     const cloth = clothSkin(kit);
@@ -83,7 +88,7 @@ export class Magpies {
     for (let i = 0; i < place.count; i += 1) { const v = Math.pow(Math.max(0, 1 - place.getZ(i) / 11), 1.6); fade.fill(v, i * 3, i * 3 + 3); }
     beamShape.setAttribute('color', new THREE.BufferAttribute(fade, 3));
 
-    for (const { roof, count } of plan.guarded) {
+    for (const { roof, count, late } of plan.guarded) {
       for (let i = 0; i < count; i += 1) {
         const group = new THREE.Group();
         group.name = 'magpie';
@@ -119,7 +124,7 @@ export class Magpies {
         const inZ = roof.d / 2 - 3.4;
         const loop: Array<[number, number]> = [[-inX, -inZ], [inX, -inZ], [inX, inZ], [-inX, inZ]];
         const route = (i % 2 === 0 ? loop : loop.slice().reverse()).map(([x, z]): [number, number] => [roof.x + x, roof.z + z]);
-        this.flock.push({ group, legs, arm, beam, bulb, roof, route, leg: 0, at: new THREE.Vector3(), facing: 0, state: 'patrol', timer: 0, seen: 0, stride: 0, moving: 0, sway: i * 2.1 });
+        this.flock.push({ group, legs, arm, beam, bulb, roof, route, leg: 0, at: new THREE.Vector3(), facing: 0, state: 'patrol', timer: 0, seen: 0, stride: 0, moving: 0, sway: i * 2.1, late, drop: 0 });
       }
     }
     // Two real lights serve whichever torches are nearest.
@@ -142,10 +147,45 @@ export class Magpies {
       m.at.set(x, m.roof.top, z);
       const [nx, nz] = m.route[m.leg];
       m.facing = Math.atan2(nx - x, nz - z);
-      m.state = 'patrol'; m.timer = 0; m.seen = 0; m.moving = 0;
+      m.state = 'patrol'; m.timer = 0; m.seen = 0; m.moving = 0; m.drop = 0;
     }
+    this.siege = false;
     this.notice = 0;
     this.chasing = 0;
+  }
+
+  /** The crews from the airship slide down on to the winch roofs. */
+  land(): void {
+    this.siege = true;
+    for (const m of this.flock) if (m.late) m.drop = 40;
+  }
+
+  /** A Shrike's cry, or a botched crank: everyone on his feet on that roof turns to look. Returns how many. */
+  alert(at: Point, range: number): number {
+    let woken = 0;
+    for (const m of this.flock) {
+      if ((m.late && !this.siege) || (m.state !== 'patrol' && m.state !== 'home')) continue;
+      if (Math.abs(m.at.y - at.y) > 5 || Math.hypot(m.at.x - at.x, m.at.z - at.z) > range) continue;
+      m.state = 'notice';
+      m.timer = 0.6;
+      m.seen = 1;
+      woken += 1;
+    }
+    return woken;
+  }
+
+  /** Puts down everyone in a circle, and says where they stood. */
+  fell(at: Point, range: number, seconds: number): Point[] {
+    const down: Point[] = [];
+    for (const m of this.flock) {
+      if ((m.late && !this.siege) || m.state === 'dazed') continue;
+      if (Math.hypot(m.at.x - at.x, m.at.y - at.y, m.at.z - at.z) > range) continue;
+      m.state = 'dazed';
+      m.timer = seconds;
+      m.seen = 0;
+      down.push({ x: m.at.x, y: m.at.y + 1, z: m.at.z });
+    }
+    return down;
   }
 
   /** The lamp's flash. Returns how many it caught. */
@@ -155,7 +195,7 @@ export class Magpies {
       const dx = m.at.x - from.x;
       const dz = m.at.z - from.z;
       const d = Math.hypot(dx, dz);
-      if (d > range || Math.abs(m.at.y - from.y) > 6 || m.state === 'dazed') continue;
+      if (d > range || Math.abs(m.at.y - from.y) > 6 || m.state === 'dazed' || (m.late && !this.siege)) continue;
       if (d > 3.2 && (dx * aimX + dz * aimZ) / d < 0.45) continue;
       m.state = 'dazed';
       m.timer = 5;
@@ -168,7 +208,7 @@ export class Magpies {
   /** Landing on one. True if somebody was underfoot. */
   stomp(at: Point): boolean {
     for (const m of this.flock) {
-      if (m.state === 'dazed' && m.timer > 5) continue;
+      if ((m.state === 'dazed' && m.timer > 5) || (m.late && !this.siege)) continue;
       const dy = at.y - m.at.y;
       if (dy > 0.2 && dy < 2.4 && Math.hypot(at.x - m.at.x, at.z - m.at.z) < 1.25) { m.state = 'dazed'; m.timer = 11; m.seen = 0; return true; }
     }
@@ -177,7 +217,7 @@ export class Magpies {
 
   /** The nearest one still on his feet, for the flash's own aim. */
   near(at: Point, range: number): boolean {
-    return this.flock.some((m) => m.state !== 'dazed' && Math.abs(m.at.y - at.y) < 6 && Math.hypot(m.at.x - at.x, m.at.z - at.z) < range);
+    return this.flock.some((m) => !(m.late && !this.siege) && m.state !== 'dazed' && Math.abs(m.at.y - at.y) < 6 && Math.hypot(m.at.x - at.x, m.at.z - at.z) < range);
   }
 
   update(dt: number, time: number, juno: Point, noise: number, pace: number, active: boolean, particles: Particles, events: MagpieEvents): void {
@@ -193,7 +233,7 @@ export class Magpies {
       const flat = Math.hypot(dx, dz) || 0.001;
       const dy = juno.y - m.at.y;
       const far = Math.hypot(flat, dy);
-      m.group.visible = far < 170;
+      m.group.visible = far < 170 && (!m.late || this.siege);
       if (!m.group.visible) continue;
       if (far < nearD) { second = near; secondD = nearD; near = m; nearD = far; } else if (far < secondD) { second = m; secondD = far; }
       const onRoof = Math.abs(dy) < 3.5 && juno.x > m.roof.solid.x0 - 1 && juno.x < m.roof.solid.x1 + 1 && juno.z > m.roof.solid.z0 - 1 && juno.z < m.roof.solid.z1 + 1;
@@ -201,7 +241,8 @@ export class Magpies {
       let off = towards - m.facing;
       off = Math.atan2(Math.sin(off), Math.cos(off));
       let sees = false;
-      if (active && far < SIGHT && Math.abs(dy) < 7) {
+      if (m.drop > 0) m.drop = Math.max(0, m.drop - dt * 16);
+      if (active && m.drop <= 0 && far < SIGHT && Math.abs(dy) < 7) {
         sees = (Math.abs(off) < HALF_ANGLE && far < SIGHT) || flat < 2.6 || (noise > 0.4 && onRoof);
         if (sees && this.ground.sight({ x: m.at.x, y: m.at.y + 1.7, z: m.at.z }, { x: juno.x, y: juno.y + 1.2, z: juno.z }) < 0.98) sees = false;
       }
@@ -262,7 +303,7 @@ export class Magpies {
 
       m.stride += dt * m.moving * STOPS * 0.5;
       const down = m.state === 'dazed' && m.timer < 11 ? Math.min(1, m.timer * 2) : 0;
-      m.group.position.set(m.at.x, m.at.y + Math.abs(Math.sin(m.stride)) * 0.05 * Math.min(1, m.moving), m.at.z);
+      m.group.position.set(m.at.x, m.at.y + m.drop + Math.abs(Math.sin(m.stride)) * 0.05 * Math.min(1, m.moving), m.at.z);
       m.group.rotation.set(down * -0.35, m.facing, down * Math.sin(time * 3 + m.sway) * 0.14, 'YXZ');
       m.legs[0].rotation.x = Math.sin(m.stride) * 0.6 * Math.min(1, m.moving / 2);
       m.legs[1].rotation.x = -m.legs[0].rotation.x;

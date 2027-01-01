@@ -10,6 +10,23 @@ creator described) and with that how long a run is, how it ends and what it is s
 
 The sample game is Lamplight: a lamplighter crossing a fogbound ruin at night.
 
+## This game
+
+`src/game` holds Skyrigger Blackout: glide and grapple across a blacked-out harbour city, take back stolen copper,
+crank three rooftop generators, cut the Magpies' airship loose and light the Harbour Beacon. A win takes about four
+minutes at a brisk pace. `DESIGN.md` has the design, the rules of a run and the record of what was checked.
+
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Move, look | W A S D, mouse | sticks |
+| Jump, then again in the air for the wing | Space | A |
+| Grapple | left click or F | right trigger |
+| Flash, or an arc when Static is full | right click or G | left trigger |
+| Boost, or a surge while cranking | Shift | B |
+| Crank (hold) | E | X |
+
+On a touch screen each action has its own button. The text below describes the template the game is built on.
+
 ## Run it
 
 ```bash
@@ -23,6 +40,15 @@ npm run dev
 ```bash
 npm run build
 ```
+
+To look at the finished export, build it and then serve `dist`:
+
+```bash
+npx vite preview
+```
+
+`dist` uses relative addresses, so any static host can serve it from any folder. Run `npm run build` again after every
+change to `src/game`; `npx tsc --noEmit` checks the types.
 
 `npm run build` first reads `src/game` the way the publisher will (`scan/check.mjs`) and
 stops, naming the file, the line and the reason, if the publisher would refuse the source.
