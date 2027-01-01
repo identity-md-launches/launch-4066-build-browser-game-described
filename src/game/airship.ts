@@ -10,6 +10,7 @@ import type { Bolts } from './bolts';
 import { Batch } from './city';
 import type { Ground, Layout, Point } from './layout';
 import type { Particles } from './particles';
+import { fadeShape, shaftLook, type Shaft } from './shafts';
 import { metalSkin } from './textures';
 
 export interface Winch { at: Point; cut: boolean; charge: number }
@@ -43,20 +44,21 @@ export class Airship {
   private shafts: THREE.Mesh[] = [];
   private shaftLook: THREE.MeshBasicMaterial;
   private cone: THREE.Mesh;
-  private coneLook: THREE.MeshBasicMaterial;
-  private light = new THREE.SpotLight(0xffe2b8, 0, 150, 0.12, 0.5, 1);
+  private coneLook: Shaft;
   private ring: THREE.Mesh;
   private ringLook: THREE.MeshBasicMaterial;
   private pool = new THREE.Vector3();
   private strikeAt = new THREE.Vector3();
   private strikeIn = 0;
+  /** It has the lamp it shares with the Magpies' torches. */
+  private holding = false;
   private cool = 0;
   private near = 0;
   private from = new THREE.Vector3();
   private to = new THREE.Vector3();
   private down = new THREE.Vector3(0, -1, 0);
 
-  constructor(kit: Kit, scene: THREE.Scene, private plan: Layout, private ground: Ground) {
+  constructor(kit: Kit, scene: THREE.Scene, private plan: Layout, private ground: Ground, private light: THREE.SpotLight) {
     const metal = metalSkin(kit);
     const paint = new THREE.MeshStandardMaterial({ map: metal.map, bumpMap: metal.bump, bumpScale: 0.7, roughness: 0.5, metalness: 0.45, vertexColors: true, emissive: 0x24424a, emissiveIntensity: 0.35 });
     this.lamps = new THREE.MeshStandardMaterial({ map: metal.map, color: 0x7a2018, emissive: 0xff4a2c, emissiveIntensity: 4, fog: false });
@@ -108,20 +110,16 @@ export class Airship {
     scene.add(this.group);
 
     // The searchlight: a shaft, a real light at its foot, and the ring that warns of a bolt.
-    const beam = new THREE.CylinderGeometry(0.06, 1, 1, 56, 6, true).translate(0, -0.5, 0);
-    const place = beam.attributes.position as THREE.BufferAttribute;
-    const fade = new Float32Array(place.count * 3);
-    for (let i = 0; i < place.count; i += 1) { const v = 0.25 + Math.pow(1 + place.getY(i), 1.5); fade.fill(v, i * 3, i * 3 + 3); }
-    beam.setAttribute('color', new THREE.BufferAttribute(fade, 3));
-    this.coneLook = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true, fog: false });
-    this.cone = new THREE.Mesh(beam, this.coneLook);
+    const beam = fadeShape(new THREE.CylinderGeometry(0.06, 1, 1, 56, 8, true).translate(0, -0.5, 0), (_x, y) => 0.3 + Math.pow(Math.max(0, 1 + y), 1.5));
+    this.coneLook = shaftLook(0xffd9a0, 0.24, 1.8);
+    this.cone = new THREE.Mesh(beam, this.coneLook.material);
     this.cone.frustumCulled = false;
     this.cone.renderOrder = 4;
     this.ringLook = new THREE.MeshBasicMaterial({ color: 0xff5a36, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 44).rotateX(-Math.PI / 2), this.ringLook);
     this.ring.name = 'strike-ring';
     this.ring.renderOrder = 4;
-    scene.add(this.cone, this.light, this.light.target, this.ring);
+    scene.add(this.cone, this.ring);
 
     // Winches on three roofs, and the cables that will run up from them.
     this.winches = plan.winches.map((w) => ({ at: { x: w.x, y: w.y, z: w.z }, cut: false, charge: 0 }));
@@ -179,7 +177,7 @@ export class Airship {
     w.charge = 1;
     this.anchor(index, this.to);
     this.from.set(w.at.x, w.at.y + 1.4, w.at.z);
-    for (let i = 0; i < 3; i += 1) bolts.strike(this.from, this.to, 0xffb070, 0.3, 0.55);
+    for (let i = 0; i < 3; i += 1) bolts.strike(this.from, this.to, 0xc87a3c, 0.2, 0.5);
     if (this.left === 0) { this.state = 'broken'; this.watch = 0; this.strikeIn = 0; }
   }
 
@@ -261,7 +259,8 @@ export class Airship {
   /** The searchlight and its bolts. */
   private hunt(dt: number, time: number, juno: Point, drift: Point, pace: number, active: boolean, bolts: Bolts, events: AirshipEvents): void {
     this.cone.visible = active;
-    this.light.intensity = active ? 760 : 0;
+    if (active) { this.light.intensity = 760; this.light.distance = 150; this.light.decay = 1; } else if (this.holding) this.light.intensity = 0;
+    this.holding = active;
     this.ring.visible = active && this.strikeIn > 0;
     this.watch = active ? this.watch : 0;
     if (!active) { this.strikeIn = 0; return; }
@@ -304,10 +303,10 @@ export class Airship {
     this.cone.scale.set(POOL, reach, POOL);
     this.cone.quaternion.setFromUnitVectors(this.down, this.to.normalize());
     const hot = this.strikeIn > 0 ? 1 : this.watch;
-    this.coneLook.color.setRGB(1, 0.85 - hot * 0.45, 0.62 - hot * 0.42);
+    this.coneLook.colour.setRGB(1, 0.85 - hot * 0.45, 0.62 - hot * 0.42);
     // Seen from inside it is all edges, so it thins out round her.
-    this.coneLook.opacity = (0.09 + hot * 0.1) * Math.min(1, 0.3 + Math.max(0, off - POOL) / 14);
-    this.light.color.copy(this.coneLook.color);
+    this.coneLook.strength.value = (0.24 + hot * 0.22) * Math.min(1, 0.3 + Math.max(0, off - POOL) / 14);
+    this.light.color.copy(this.coneLook.colour);
     this.light.position.copy(this.from);
     this.light.angle = Math.atan2(POOL, reach);
     this.light.target.position.copy(this.pool);

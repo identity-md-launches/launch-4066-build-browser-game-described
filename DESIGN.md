@@ -79,9 +79,16 @@ way, then the searchlight, then a torch. Shrike chevrons sit a little inside the
 
 ## Elevation & Depth
 
-The kit's card has one large soft shadow. The overlay is flat. Depth in the world comes from exponential fog, one
-moon that casts shadows, one generated environment map, and bloom (threshold 0.95) after highlights are capped at 6
-(`CAP` in `index.ts`). Low quality turns off shadows and bloom.
+The kit's card has one large soft shadow. The overlay is flat. Depth in the world comes from:
+
+- two fogs: one by distance (`sky.ts`) and a mist by height that lies in the streets (`layMist` in `haze.ts`, thickness
+  0.021 at the street, thinning to a third every 17 m);
+- one moon that casts shadows, and a dark patch under everything that stands on a roof (`Contacts` in `contacts.ts`);
+- light shafts with soft edges (`shaftLook` in `shafts.ts`): torches, the searchlight, the columns over goals, the Beacon;
+- one generated environment map, which wet patches on the roofs, glass and metal reflect;
+- bloom (threshold 0.95) after highlights are capped at 6 (`CAP` in `index.ts`).
+
+Low quality turns off shadows and bloom. The dark patches stay, so nothing floats.
 
 ## Shapes
 
@@ -98,10 +105,18 @@ warning row, chevrons for Shrikes and two rings for the crank: progress inside, 
 - `Shrikes` (`shrikes.ts`) and `Airship` (`airship.ts`): each takes an events object and knows nothing of score.
 - `NIGHTS` (`index.ts`): everything a difficulty changes, one row each.
 - `Batch` (`city.ts`): collects tinted pieces into one mesh. Use it for anything built from many parts.
-- `lamps` (`city.ts`): each district's glowing materials. `setPower(district, on)` brings them all up together.
+- `Blocks` (`city.ts`): the same, split into blocks of the city so that what is out of view is not drawn. Use it for roof clutter.
+- `carry` (`wave.ts`): makes a glowing material wait for its district's power, which runs out from the generator with a
+  bright edge (no edge with reduced motion). `setPower(district, on)` starts it.
+- `roofSkin(kit, kind)` (`textures.ts`): three roofs, tar paper, pavers and gravel, each with its own roughness and wet patches.
+- `Scarf` (`scarf.ts`): the loose ends of Juno's scarf, moved by her speed and the wind.
+- `Traffic` (`traffic.ts`): cars that wait dark until their district has power, and boats in the bay.
+- `Birds` (`birds.ts`): pigeons that go up when she runs at them, and gulls round the Beacon.
+- `stage` and `titleShot` (`index.ts`): the picture behind the title card, framed to the right of it, or above it when upright.
 - `Ground` (`layout.ts`): floors, walls, line of sight and ledges. Anything solid goes in `planCity().solids`.
 - `Mover` (`mover.ts`): running, rolling, wing and line. It knows nothing of goals or enemies.
-- `createSound` (`audio.ts`): one entry in `effects` per sound; the score gains layers from `SoundState.lit`.
+- `createSound` (`audio.ts`): one entry in `effects` per sound; the score gains layers from `SoundState.lit`. Everything passes one
+  limiter. `play(name, at)` places a sound left or right of her and fades it with distance.
 
 Button focus, hover and pressed states belong to the kit.
 
@@ -113,6 +128,9 @@ Button focus, hover and pressed states belong to the kit.
 - Don't put a strong light within a metre of Juno: her wing passes there. Use `flare`.
 - Don't let an effect white out the view. Several bolts at once add up, so keep each one dim.
 - Don't add a second overlay text size.
+- Don't add a light that burns where nobody is. Every light costs every pixel: the generators and the Beacon share one, and
+  the airship borrows a torch's. Use `flare` for events.
+- Don't hide a light to turn it off. Set its intensity to 0: a change in the number of lights rebuilds every material.
 
 To add a rooftop object: give it a spot in `planCity`, add a solid if she can stand on it, and build it in a
 `Batch` with an existing material.
@@ -146,53 +164,65 @@ How the mechanics meet:
 
 ## Validation record
 
-Checked on Linux with Chromium and software WebGL. Test scripts were scratch files and are not delivered. "Bot" is a
-script that plays through `InputState` only; it flies straight, never explores and times no surges.
+Checked on Linux with Chromium and software WebGL, which draws a frame in seconds. Test scripts were scratch files and
+are not delivered. "Bot" is a script that plays through `InputState` only; it flies straight and never explores.
 
-### Results
+### Results of this stage
 
 | Check | Result |
 | --- | --- |
-| `npm run build` | passes, including the publisher's source check on 20 files |
-| `npx tsc --noEmit` | no errors |
-| Player who does nothing | loses at 112 s on Light air, 98 s on Steady wind, 84 s on Storm watch |
-| Player who walks off the roof | loses at 4.5 s, "You fell to the street" |
-| Bot, Light air, final tuning | wins 9 of 9, in 3:40 to 4:16 |
-| Bot, Steady wind | wins 5 of 5, in 3:53 to 4:09 |
-| Bot, Storm watch | wins 2 of 5, in 3:45 to 3:49 |
-| Pressure, hits taken per stage over those 19 runs | opening 0, one lit 16, two lit 10, under the airship and after 32 |
-| Progress | never fell in any run |
-| Every mechanic above | its label was seen in bot runs: skim, dodge, surge, slip, Shrike wrecked, fried and blinded, bolt on a winch, bolt on a Magpie, arc |
-| Export, wide layout, keyboard | jump, wing, grapple, flash, boost, pause and resume pass. An earlier build passed at 1280 by 720 with real key presses; the final build was run at 900 by 520 with key events dispatched in the page, because software rendering at the larger size delayed real presses by up to 11 s |
-| Export at 390 by 844 and 844 by 390, real touches | the same actions pass from the kit's buttons |
-| End screen and Play again | pass; a new run starts clean |
-| Console errors, failed requests, sideways scroll | none, with the export served from a subpath |
-| Scene at 1280 by 720, medium quality | about 180 draw calls and 317,000 triangles |
+| `npm run build`, final source | passes, including the publisher's source check on 27 files |
+| `npx tsc --noEmit`, final source | no errors |
+| Final export from a subpath, at 1280 by 720, 390 by 844, 844 by 390, and 320 by 640 with reduced motion | title, play, pause and resume work; no page text is cut off or under a button; no sideways scroll, console error or outside request. WebGL drawing was skipped and frames were spaced out for speed. Canvas markers are not seen by this check |
+| Posed scenes, drawn | title, opening, glide, crank, power wave, siege, arc, Beacon and ending looked at, 1280 by 720 and 390 by 844 on High, 800 by 450 on Medium and Low; title, glide and pause at 844 by 390. These came from builds during the stage, before the last tuning of lights and stars |
+| Real key, controller and touch events, on a clock the test drives | move, look, jump, wing, boost, flash, grapple, crank, pause and resume pass on all three. Controller events came from a stand-in pad |
+| Turning the screen | mid-glide, paused and in the ending, Juno stays framed |
+| Player who does nothing, Light air | loses at 112 s |
+| Bot, start to finish | one finished win on each night: Light air 2:53 (1 hit), Steady wind 2:57 (2 hits), Storm watch 2:55 (6 hits). Progress never fell. One earlier Light air run was lost at the last ledge through a gap in the bot, since fixed. A further batch of ten runs was stopped by its time limit before any finished |
+| Sound, rendered offline | peak 0.37 calm, 0.74 under the airship, 0.78 with many effects at once; no silent gaps; placed sounds lean to their side |
+| Scene at 800 by 450 | Medium 259 to 346 draw calls and 343,000 to 485,000 triangles; Low 133 to 142 calls and about 191,000 |
+| Cost of one High frame at 640 by 360, software | 5405 ms, against 3970 ms for the stage before: about 36% more. Roof clutter and trim are the largest part. The machine was shared, so treat both as rough |
+
+The stage before ran a simpler bot more widely: Light air 9 of 9, Steady wind 5 of 5, Storm watch 2 of 5. This stage
+changed no difficulty number. Its bot also times surges, which is why it finishes sooner. One win a night shows that
+each night can be won, not how often.
 
 ### Better Interface review
 
 | Domain | Coverage | Outcome |
 | --- | --- | --- |
-| Accessibility | probe contrast and targets; icons and words beside colour; reduced motion read in source (no shake, slowed time or screen flash; lights at 30%) | fixed: health was only a bar, now a number too (`showHud` in `index.ts`) |
-| Layout | screenshots at three shapes, opening to ending | fixed: Cables landed after Score (`COUNTERS` in `index.ts`); the Beacon marker sat under the crank dial (`showHud`) |
-| Writing | all strings read; lessons checked on keys and touch | fixed: "jump with Jump" on touch (`words` in `coach.ts`); a low battery named a cell but never pointed to one (cell marker, `showHud`) |
-| Typography | probe | no finding |
-| Colors | probe and screenshots | fixed: a boost flare washed the wing white (`flare` in `index.ts`) |
-| UI | screenshots of crank, dive, skim, searchlight, strike, ending, end screen | fixed: helmet lamp burned out the drum while cranking (`animate` in `index.ts`); searchlight showed hard facets from inside (`hunt` in `airship.ts`); Shrikes crowded the closing shot (`beaconUp` in `index.ts`); an arc whited out the whole view (`arc` in `index.ts`, `strength` in `bolts.ts`) |
+| Accessibility | Checked: probe contrast and targets, export with reduced motion, controller and keys. Not performed: screen reader, native 200% zoom | no new finding. Still in place: health as a number (`showHud` in `src/game/index.ts`) |
+| Layout | Checked: export at four sizes; drawn scenes at three shapes | see the findings below |
+| Writing | Checked: title, tagline, briefing and lessons read | briefing rewritten to name the goal in order: coils, generators, airship, Beacon |
+| Typography | Checked: probe sizes, faces, tracking | no finding |
+| Colors | Checked: probe contrast; drawn scenes | see the findings below |
+| UI | Checked: crank, glide, siege, ending and pause, drawn | see the findings below |
 
-The taste probe (320, 390 and 1440 wide) passes 14 of 16 checks. It ran with WebGL drawing skipped, because software
-rendering is too slow for its screenshots; it measures the page, not the game picture. The two failures are in
-protected files:
+Findings, all fixed in this stage:
+
+| Severity | Where | What was wrong | Change |
+| --- | --- | --- | --- |
+| MEDIUM | `src/game/index.ts:1010` | turning a phone left Juno badly framed until she moved | the camera is placed again at once |
+| MEDIUM | `src/game/overlay.ts:175` | markers sat on top of the thing she had reached | hidden within 9 m |
+| MEDIUM | `src/game/machines.ts:100` | each new lamp slowed every pixel | generators and Beacon share one light, the airship borrows a torch's |
+| LOW | `src/game/birds.ts:73` | a gull could fill the view | hidden close to the lens |
+| LOW | `src/game/sky.ts:26` | stars fell into lines | a new scatter |
+| LOW | `src/game/contacts.ts:21` | people and machines seemed to float on Low | a dark patch under each |
+
+The taste probe (320, 390 and 1440 wide, `--offline`, WebGL drawing skipped and frames spaced out) passes 14 of 16 on
+the final export. It measures the page, not the game picture. The two failures are in files this request does not
+allow changing:
 
 - `chrome`: the kit's title card has a border and a shadow (`.toki-panel` in `src/platform/shell.css`).
-- `share`: `index.html` has the title "Game" and no favicon, description, `og:title` or `og:image`. The request
-  allows no change outside `src/game` and no image files, so these are left for the publisher.
+- `share`: `index.html` has the title "Game" and no favicon, description, `og:title` or `og:image`.
+
+Completion: **incomplete** against the full request, because of `share`, the changed name, and the frame rate below.
 
 ### Limitations
 
-- Frame rate on a real graphics card was not measured. The 30 frames a second target is unconfirmed.
-- No person has played it. A first-time player will be slower than the bot; how much was not measured.
-- The timing of surges was not tested by a player with good timing. Hits and slips were both seen.
-- Controller input was not tested. It reaches the game through the same `InputState`.
-- Sound was not listened to.
-- WebKit was not tested.
+- **Frame rate is unconfirmed.** No real graphics card was available, so 30 frames a second at 1280 by 720 was never
+  measured. This stage made High about a third dearer in software. Low is the setting for slow machines.
+- No person has played it, and nobody has listened to it. Sound was only measured.
+- Reduced motion was run on the export without drawing; its look was not seen.
+- A pale patch of glare can show on a wet roof close to her lamp.
+- No physical phone, physical controller, WebKit or Firefox was tested.

@@ -13,8 +13,13 @@ The sample game is Lamplight: a lamplighter crossing a fogbound ruin at night.
 ## This game
 
 `src/game` holds Skyrigger Blackout: glide and grapple across a blacked-out harbour city, take back stolen copper,
-crank three rooftop generators, cut the Magpies' airship loose and light the Harbour Beacon. A win takes about four
-minutes at a brisk pace. `DESIGN.md` has the design, the rules of a run and the record of what was checked.
+crank three rooftop generators, cut the Magpies' airship loose and light the Harbour Beacon. A win takes about three
+to four minutes at a brisk pace, longer for somebody exploring. Three nights set the difficulty: Light air, Steady
+wind and Storm watch. `DESIGN.md` has the design, the rules of a run and the record of what was checked.
+
+The request named the game Gotham Blackout and asked for existing characters. This is an original game with the same
+shape (a blackout, gliding, grappling, three generators, balloons, torch patrols, a last great light), so the title
+and names are its own.
 
 | Action | Keyboard and mouse | Controller |
 | --- | --- | --- |
@@ -25,7 +30,8 @@ minutes at a brisk pace. `DESIGN.md` has the design, the rules of a run and the 
 | Boost, or a surge while cranking | Shift | B |
 | Crank (hold) | E | X |
 
-On a touch screen each action has its own button. The text below describes the template the game is built on.
+On a touch screen each action has its own button. The Low quality setting drops shadows and the glow for slower machines,
+and Reduce motion removes shake, slowed time and flashes. The text below describes the template the game is built on.
 
 ## Run it
 

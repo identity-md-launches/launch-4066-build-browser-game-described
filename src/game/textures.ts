@@ -138,41 +138,138 @@ export function facadeSkin(kit: Kit, style: number, seed: number): FacadeSkin {
   return { map: finish(colour, true), bump: finish(height, false), glow: finish(glow, true), rough: finish(rough, false) };
 }
 
-/** Tar and gravel with patched seams. */
-export function roofSkin(kit: Kit): Skin {
-  const size = 512;
-  const rand = makeRng(77);
+/** The three kinds of roof: 0 is rolled tar paper, 1 is small pavers, 2 is gravel crossed by duckboards. 14 m a side. */
+export function roofSkin(kit: Kit, kind: number): Skin & { rough: THREE.CanvasTexture } {
+  const size = 1024;
+  const rand = makeRng(77 + kind * 31);
   const colour = kit.canvas2d(size, size);
   const height = kit.canvas2d(size, size);
+  const rough = kit.canvas2d(size, size);
   const c = brush(colour);
   const b = brush(height);
-  c.fillStyle = '#6b7472';
+  const r = brush(rough);
+  c.fillStyle = kind === 0 ? '#565f60' : kind === 1 ? '#77786f' : '#6f736c';
   c.fillRect(0, 0, size, size);
-  b.fillStyle = grey(120);
+  b.fillStyle = grey(128);
   b.fillRect(0, 0, size, size);
-  for (let i = 0; i < 9000; i += 1) {
+  r.fillStyle = grey(kind === 0 ? 205 : 232);
+  r.fillRect(0, 0, size, size);
+  const grain = (amount: number, big: number, strength: number) => {
+    for (let i = 0; i < amount; i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const v = rand();
+      const s = big * (0.6 + rand() * 0.8);
+      c.fillStyle = v < 0.5 ? `rgba(20, 28, 32, ${strength})` : `rgba(206, 206, 190, ${strength * 0.7})`;
+      c.fillRect(x, y, s, s);
+      b.fillStyle = grey(85 + v * 110);
+      b.fillRect(x, y, s, s);
+    }
+  };
+  if (kind === 0) {
+    grain(11000, 2, 0.16);
+    // Strips a little over a metre wide, lapped and sealed with tar.
+    const strip = size / 12;
+    for (let i = 0; i < 12; i += 1) {
+      const x = i * strip;
+      const tone = rand();
+      c.fillStyle = `rgba(${tone < 0.5 ? '18, 26, 30' : '176, 184, 176'}, ${(0.05 + rand() * 0.1).toFixed(3)})`;
+      c.fillRect(x, 0, strip, size);
+      c.fillStyle = 'rgba(14, 20, 23, 0.75)';
+      c.fillRect(x, 0, 5, size);
+      b.fillStyle = grey(205);
+      b.fillRect(x, 0, 6, size);
+      r.fillStyle = grey(95);
+      r.fillRect(x, 0, 6, size);
+      const y = rand() * size;
+      c.fillRect(x, y, strip, 5);
+      b.fillRect(x, y, strip, 6);
+    }
+    // Mends, in newer paper or silver paint.
+    for (let i = 0; i < 9; i += 1) {
+      const w = 40 + rand() * 90;
+      const h = 40 + rand() * 90;
+      const x = rand() * (size - w);
+      const y = rand() * (size - h);
+      const silver = rand() < 0.35;
+      c.fillStyle = silver ? 'rgba(188, 198, 196, 0.6)' : 'rgba(30, 38, 42, 0.7)';
+      c.fillRect(x, y, w, h);
+      b.fillStyle = grey(165);
+      b.fillRect(x, y, w, h);
+      r.fillStyle = grey(silver ? 110 : 170);
+      r.fillRect(x, y, w, h);
+      c.strokeStyle = 'rgba(12, 17, 20, 0.7)';
+      c.lineWidth = 4;
+      c.strokeRect(x, y, w, h);
+    }
+  } else if (kind === 1) {
+    // Square pavers, seventy centimetres across, no two quite the same.
+    const tile = size / 20;
+    for (let y = 0; y < 20; y += 1) {
+      for (let x = 0; x < 20; x += 1) {
+        const v = rand();
+        c.fillStyle = v < 0.1 ? 'rgba(150, 92, 66, 0.42)' : v < 0.5 ? `rgba(24, 32, 36, ${(rand() * 0.3).toFixed(3)})` : `rgba(226, 220, 200, ${(rand() * 0.16).toFixed(3)})`;
+        c.fillRect(x * tile + 2, y * tile + 2, tile - 4, tile - 4);
+        b.fillStyle = grey(140 + v * 50);
+        b.fillRect(x * tile + 3, y * tile + 3, tile - 6, tile - 6);
+        r.fillStyle = grey(180 + rand() * 60);
+        r.fillRect(x * tile + 2, y * tile + 2, tile - 4, tile - 4);
+      }
+    }
+    for (let i = 0; i <= 20; i += 1) {
+      c.fillStyle = 'rgba(18, 24, 26, 0.6)';
+      c.fillRect(i * tile - 2, 0, 4, size);
+      c.fillRect(0, i * tile - 2, size, 4);
+    }
+    grain(6000, 2, 0.14);
+  } else {
+    grain(26000, 3.4, 0.3);
+    // Duckboards: a way across for whoever mends the roof.
+    for (let y = 0; y < size; y += 16) {
+      c.fillStyle = rand() < 0.5 ? '#6d5a42' : '#7d6a4e';
+      c.fillRect(size * 0.2, y, 96, 11);
+      b.fillStyle = grey(225);
+      b.fillRect(size * 0.2, y, 96, 11);
+      r.fillStyle = grey(150);
+      r.fillRect(size * 0.2, y, 96, 11);
+    }
+  }
+  weather(c, size, 78 + kind, 0.17, 0.2);
+  // Standing water: dark, flat and nearly a mirror.
+  const pools = kind === 2 ? 4 : 6;
+  for (let i = 0; i < pools; i += 1) {
     const x = rand() * size;
     const y = rand() * size;
-    const v = rand();
-    c.fillStyle = v < 0.5 ? 'rgba(26, 36, 40, 0.35)' : 'rgba(190, 196, 184, 0.26)';
-    c.fillRect(x, y, 2.4, 2.4);
-    b.fillStyle = grey(80 + v * 130);
-    b.fillRect(x, y, 2.4, 2.4);
+    for (let k = 0; k < 9; k += 1) {
+      const px = x + (rand() - 0.5) * 190;
+      const py = y + (rand() - 0.5) * 110;
+      const pr = 18 + rand() * 62;
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          if (px + ox + pr < 0 || px + ox - pr > size || py + oy + pr < 0 || py + oy - pr > size) continue;
+          const pool = (ctx: CanvasRenderingContext2D, rgb: string, strength: number) => {
+            const g = ctx.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, pr);
+            g.addColorStop(0, `rgba(${rgb}, ${strength})`);
+            g.addColorStop(0.35, `rgba(${rgb}, ${strength * 0.8})`);
+            g.addColorStop(0.7, `rgba(${rgb}, ${strength * 0.3})`);
+            g.addColorStop(1, `rgba(${rgb}, 0)`);
+            ctx.fillStyle = g;
+            ctx.fillRect(px + ox - pr, py + oy - pr, pr * 2, pr * 2);
+          };
+          pool(c, '17, 27, 31', 0.42);
+          pool(b, '150, 150, 150', 0.5);
+          pool(r, '74, 74, 74', 0.6);
+        }
+      }
+    }
   }
-  for (let i = 0; i < 4; i += 1) {
-    c.fillStyle = 'rgba(28, 36, 40, 0.65)';
-    c.fillRect(0, i * 128, size, 5);
-    c.fillRect(((i * 191) % 384) + 30, i * 128, 5, 128);
-    b.fillStyle = grey(215);
-    b.fillRect(0, i * 128, size, 5);
-    b.fillRect(((i * 191) % 384) + 30, i * 128, 5, 128);
-  }
-  weather(c, size, 78, 0.18, 0.2);
-  return { map: finish(colour, true), bump: finish(height, false) };
+  return { map: finish(colour, true), bump: finish(height, false), rough: finish(rough, false) };
 }
 
 /** Ribbed, scuffed sheet metal in pale grey, to be tinted by the mesh. */
+let metalMade: Skin | null = null;
 export function metalSkin(kit: Kit): Skin {
+  if (metalMade) return metalMade;
   const size = 256;
   const rand = makeRng(12);
   const colour = kit.canvas2d(size, size);
@@ -199,11 +296,14 @@ export function metalSkin(kit: Kit): Skin {
     c.stroke();
   }
   weather(c, size, 13, 0.14, 0.2);
-  return { map: finish(colour, true), bump: finish(height, false) };
+  metalMade = { map: finish(colour, true), bump: finish(height, false) };
+  return metalMade;
 }
 
 /** Woven cloth in near white, to be tinted. */
+let clothMade: Skin | null = null;
 export function clothSkin(kit: Kit): Skin {
+  if (clothMade) return clothMade;
   const size = 128;
   const colour = kit.canvas2d(size, size);
   const height = kit.canvas2d(size, size);
@@ -222,7 +322,8 @@ export function clothSkin(kit: Kit): Skin {
     b.fillRect(0, i, size, 1.5);
   }
   weather(c, size, 41, 0.08, 0.3);
-  return { map: finish(colour, true), bump: finish(height, false) };
+  clothMade = { map: finish(colour, true), bump: finish(height, false) };
+  return clothMade;
 }
 
 /** The sailcloth of the wing: broad coral and cream stripes with stitched seams. */

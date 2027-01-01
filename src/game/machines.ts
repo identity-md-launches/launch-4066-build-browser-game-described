@@ -5,6 +5,7 @@ import type { Kit } from '../platform/kit/types';
 import { Batch } from './city';
 import type { Layout, Point } from './layout';
 import type { Particles } from './particles';
+import { fadeShape, shaftLook } from './shafts';
 import { glowTexture, metalSkin } from './textures';
 
 export interface Generator {
@@ -30,14 +31,6 @@ export interface Machines {
   update(dt: number, time: number, juno: Point, ready: boolean, particles: Particles): void;
 }
 
-/** Fades a shape's vertex colours from 1 at height 0 to nothing at `height`, for shafts of light. */
-function fadeUp(shape: THREE.BufferGeometry, height: number, power: number): void {
-  const place = shape.attributes.position as THREE.BufferAttribute;
-  const fade = new Float32Array(place.count * 3);
-  for (let i = 0; i < place.count; i += 1) fade.fill(Math.pow(Math.max(0, 1 - place.getY(i) / height), power), i * 3, i * 3 + 3);
-  shape.setAttribute('color', new THREE.BufferAttribute(fade, 3));
-}
-
 /** Shafts are for finding things from afar: they thin out as she comes near. */
 const thin = (at: Point, juno: Point): number => Math.min(1, Math.max(0, (Math.hypot(at.x - juno.x, at.y - juno.y, at.z - juno.z) - 14) / 40));
 
@@ -46,12 +39,11 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
   const paint = new THREE.MeshStandardMaterial({ map: metal.map, bumpMap: metal.bump, bumpScale: 0.4, roughness: 0.45, metalness: 0.5, vertexColors: true });
   const copper = new THREE.MeshStandardMaterial({ color: 0xf0935a, map: metal.map, bumpMap: metal.bump, bumpScale: 0.8, roughness: 0.28, metalness: 0.9 });
   const shaft = (color: number, radius: number, height: number, opacity: number) => {
-    const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true, fog: false });
-    const shape = new THREE.CylinderGeometry(radius, radius * 0.7, height, 16, 6, true).translate(0, height / 2, 0);
-    fadeUp(shape, height, 2);
-    const mesh = new THREE.Mesh(shape, material);
+    const look = shaftLook(color, opacity, 1.3);
+    const shape = fadeShape(new THREE.CylinderGeometry(radius * 1.15, radius * 0.8, height, 20, 8, true).translate(0, height / 2, 0), (_x, y) => Math.pow(Math.max(0, 1 - y / height), 2));
+    const mesh = new THREE.Mesh(shape, look.material);
     mesh.renderOrder = 3;
-    return { mesh, material };
+    return { mesh, strength: look.strength };
   };
 
   const generators: Generator[] = [];
@@ -96,16 +88,17 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
       if (z !== 0) lamp.scale.z = 0.3;
       group.add(lamp);
     }
-    const light = new THREE.PointLight(0xff6a3a, 30, 34, 1.5);
-    light.position.set(0, 5, 0);
-    group.add(light);
     const column = shaft(0xff7a48, 0.7, 60, 0.3);
     column.mesh.position.y = 3;
     group.add(column.mesh);
     scene.add(group);
     generators.push({ at: { x: spot.x, y: spot.y, z: spot.z }, district: spot.district, running: false, fitted: 0, charge: 0 });
-    return { wheel, fitted, dial, light, column, spin: 0 };
+    return { wheel, fitted, dial, column, spin: 0 };
   });
+  // One lamp serves whichever generator she is nearest to, and the Beacon once it matters.
+  // Every light costs every pixel, so there is never one burning where nobody can see it.
+  const engineLight = new THREE.PointLight(0xff6a3a, 30, 34, 1.5);
+  scene.add(engineLight);
 
   const coils = plan.coils.map((spot) => ({ at: { x: spot.x, y: spot.y, z: spot.z }, taken: false, district: spot.district }));
   const spool = new Batch();
@@ -172,22 +165,19 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
   beacon.add(lens);
   const sweep = new THREE.Group();
   sweep.position.y = 7;
-  const rayMaterial = new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true, fog: false });
-  const ray = new THREE.CylinderGeometry(16, 1.4, 230, 28, 8, true).translate(0, 115, 0);
-  fadeUp(ray, 231, 1.3);
+  const rayLook = shaftLook(0xffd08a, 0, 2);
+  const ray = fadeShape(new THREE.CylinderGeometry(17, 1.3, 300, 36, 14, true).translate(0, 150, 0), (_x, y) => Math.pow(Math.max(0, 1 - y / 300), 2.2));
   for (const s of [-1, 1]) {
-    const half = new THREE.Mesh(ray, rayMaterial);
+    const half = new THREE.Mesh(ray, rayLook.material);
     half.rotation.z = s * (Math.PI / 2 + 0.04);
     half.renderOrder = 6;
+    half.frustumCulled = false;
     sweep.add(half);
   }
   beacon.add(sweep);
   const guide = shaft(0xffd08a, 2.2, 90, 0);
   guide.mesh.position.y = 13;
   beacon.add(guide.mesh);
-  const beaconLight = new THREE.PointLight(0xffc47a, 0, 120, 1.2);
-  beaconLight.position.y = 7;
-  beacon.add(beaconLight);
   scene.add(beacon);
 
   let shine = 0;
@@ -202,6 +192,7 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
       shine = 0;
     },
     update(dt, time, juno, ready, particles) {
+      let nearest = Infinity;
       generators.forEach((g, i) => {
         const e = engines[i];
         e.spin += ((g.running ? 9 : g.charge * 7) - e.spin) * Math.min(1, dt * 2.5);
@@ -211,16 +202,18 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
         if (g.running) {
           e.dial.emissive.setRGB(0.25, 1, 0.82);
           e.dial.emissiveIntensity = 2.4;
-          e.light.color.setRGB(1, 0.76, 0.46);
-          e.light.intensity = 190;
         } else {
           e.dial.emissive.setRGB(1, 0.35 + g.charge * 0.4, 0.18);
           e.dial.emissiveIntensity = 0.6 + red * 1.8 + g.charge * 2;
-          e.light.color.setRGB(1, 0.42 + g.charge * 0.3, 0.2);
-          e.light.intensity = 26 + red * 26 + g.charge * 90;
         }
         e.column.mesh.visible = !g.running;
-        e.column.material.opacity = (0.2 + red * 0.12) * thin(g.at, juno);
+        e.column.strength.value = (0.34 + red * 0.2) * thin(g.at, juno);
+        const away = Math.hypot(g.at.x - juno.x, g.at.y - juno.y, g.at.z - juno.z);
+        if (away < nearest) {
+          nearest = away;
+          engineLight.position.set(g.at.x, g.at.y + 5, g.at.z);
+          if (g.running) { engineLight.color.setRGB(1, 0.76, 0.46); engineLight.intensity = 190; } else { engineLight.color.setRGB(1, 0.42 + g.charge * 0.3, 0.2); engineLight.intensity = 26 + red * 26 + g.charge * 90; }
+        }
         const heat = g.running ? 5 : g.charge * 22;
         if (Math.random() < dt * heat && Math.hypot(g.at.x - juno.x, g.at.z - juno.z) < 90) {
           particles.emit({ x: g.at.x - 0.5 + (Math.random() - 0.5) * 2.4, y: g.at.y + 2.7, z: g.at.z + (Math.random() - 0.5), vx: (Math.random() - 0.5) * 4, vy: 2 + Math.random() * 4, vz: (Math.random() - 0.5) * 4, life: 0.7, size: 0.14, r: 2.4, g: 1.4, b: 0.5, lift: -9 });
@@ -230,7 +223,7 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
         const m = coilMeshes[i];
         m.mesh.visible = !c.taken;
         m.column.mesh.visible = !c.taken;
-        m.column.material.opacity = 0.34 * thin(c.at, juno);
+        m.column.strength.value = 0.55 * thin(c.at, juno);
         m.mesh.position.set(c.at.x, c.at.y + 1.5 + Math.sin(time * 2 + i) * 0.12, c.at.z);
         m.mesh.rotation.set(0.35, time * 1.3 + i, 0);
       });
@@ -242,13 +235,19 @@ export function buildMachines(kit: Kit, scene: THREE.Scene, plan: Layout): Machi
       });
       shine += ((machines.beaconLit ? 1 : 0) - shine) * Math.min(1, dt * 1.4);
       const pulse = ready && !machines.beaconLit ? 0.5 + 0.5 * Math.sin(time * 3) : 0;
-      lensPaint.emissiveIntensity = 0.05 + pulse * 1.6 + machines.beaconCharge * 3 + shine * 5;
-      rayMaterial.opacity = shine * 0.3;
+      lensPaint.emissiveIntensity = 0.05 + pulse * 1.6 + machines.beaconCharge * 3 + shine * 2.2;
+      rayLook.strength.value = shine * 0.5;
       sweep.visible = shine > 0.01;
       sweep.rotation.y = time * (kit.reducedMotion ? 0.15 : 0.45);
       guide.mesh.visible = ready && !machines.beaconLit;
-      guide.material.opacity = 0.16 + pulse * 0.16;
-      beaconLight.intensity = pulse * 60 + machines.beaconCharge * 240 + shine * 900;
+      guide.strength.value = 0.3 + pulse * 0.3;
+      const close = ready && Math.hypot(plan.beacon.x - juno.x, plan.beacon.z - juno.z) < 70;
+      engineLight.distance = machines.beaconLit || close ? 120 : 34;
+      if (machines.beaconLit || close) {
+        engineLight.position.set(plan.beacon.x, plan.beacon.y + 7, plan.beacon.z);
+        engineLight.color.setHex(0xffc47a);
+        engineLight.intensity = (pulse * 60 + machines.beaconCharge * 150 + shine * 260) * 0.5;
+      }
       lens.rotation.y += dt * (0.3 + machines.beaconCharge * 5 + shine * 1.5);
     },
   };

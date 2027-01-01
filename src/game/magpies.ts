@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';
 import { Batch } from './city';
 import type { Ground, Layout, Point, Roof } from './layout';
+import type { Contacts } from './contacts';
 import type { Particles } from './particles';
+import { fadeShape, shaftLook, type Shaft } from './shafts';
 import { clothSkin, metalSkin } from './textures';
 
 type State = 'patrol' | 'notice' | 'chase' | 'windup' | 'rest' | 'dazed' | 'home';
@@ -21,7 +23,7 @@ interface Magpie {
   group: THREE.Group;
   legs: THREE.Object3D[];
   arm: THREE.Object3D;
-  beam: THREE.MeshBasicMaterial;
+  beam: Shaft;
   bulb: THREE.MeshStandardMaterial;
   roof: Roof;
   route: Array<[number, number]>;
@@ -48,7 +50,9 @@ const ANGRY = new THREE.Color(0xff5a36);
 
 export class Magpies {
   private flock: Magpie[] = [];
-  private spots: THREE.SpotLight[] = [];
+  /** Two real lights for the nearest torches. The airship borrows the second for its searchlight. */
+  readonly spots: THREE.SpotLight[] = [];
+  lent = false;
   /** 0 to 1: how sure the nearest Magpie is that someone is there. */
   notice = 0;
   chasing = 0;
@@ -81,12 +85,7 @@ export class Magpies {
     const bulbShape = new THREE.CircleGeometry(0.068, 14);
     // Drawn narrower than he sees, so it hangs in the air; the pool his lamp throws on the roof shows the rest.
     const reach = 2.1;
-    const beamShape = new THREE.ConeGeometry(reach, 11, 28, 10, true).rotateX(-Math.PI / 2).translate(0, 0, 5.5);
-    // The beam fades along its length.
-    const place = beamShape.attributes.position as THREE.BufferAttribute;
-    const fade = new Float32Array(place.count * 3);
-    for (let i = 0; i < place.count; i += 1) { const v = Math.pow(Math.max(0, 1 - place.getZ(i) / 11), 1.6); fade.fill(v, i * 3, i * 3 + 3); }
-    beamShape.setAttribute('color', new THREE.BufferAttribute(fade, 3));
+    const beamShape = fadeShape(new THREE.ConeGeometry(reach, 11, 32, 12, true).rotateX(-Math.PI / 2).translate(0, 0, 5.5), (_x, _y, z) => Math.pow(Math.max(0, 1 - z / 11), 1.5));
 
     for (const { roof, count, late } of plan.guarded) {
       for (let i = 0; i < count; i += 1) {
@@ -114,8 +113,8 @@ export class Magpies {
         add(torchShape, tin, arm, 0, -0.06, 0.62);
         const bulb = new THREE.MeshStandardMaterial({ color: 0xffffff, map: metal.map, emissive: CALM.clone(), emissiveIntensity: 3 });
         add(bulbShape, bulb, arm, 0, -0.06, 0.785).castShadow = false;
-        const beam = new THREE.MeshBasicMaterial({ color: CALM.clone(), transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true, fog: false });
-        const cone = add(beamShape, beam, arm, 0, -0.06, 0.78);
+        const beam = shaftLook(CALM, 0.3, 1.8);
+        const cone = add(beamShape, beam.material, arm, 0, -0.06, 0.78);
         cone.castShadow = false;
         cone.rotation.x = 0.02;
         cone.renderOrder = 3;
@@ -127,7 +126,6 @@ export class Magpies {
         this.flock.push({ group, legs, arm, beam, bulb, roof, route, leg: 0, at: new THREE.Vector3(), facing: 0, state: 'patrol', timer: 0, seen: 0, stride: 0, moving: 0, sway: i * 2.1, late, drop: 0 });
       }
     }
-    // Two real lights serve whichever torches are nearest.
     for (let i = 0; i < 2; i += 1) {
       const light = new THREE.SpotLight(CALM.getHex(), 0, 26, HALF_ANGLE, 0.5, 1.4);
       scene.add(light, light.target);
@@ -213,6 +211,11 @@ export class Magpies {
       if (dy > 0.2 && dy < 2.4 && Math.hypot(at.x - m.at.x, at.z - m.at.z) < 1.25) { m.state = 'dazed'; m.timer = 11; m.seen = 0; return true; }
     }
     return false;
+  }
+
+  /** The dark patch under each of them. */
+  stand(contacts: Contacts): void {
+    for (const m of this.flock) if (m.group.visible && m.drop < 4) contacts.put(m.at.x, m.at.y, m.at.z, 1.7 - m.drop * 0.3);
   }
 
   /** The nearest one still on his feet, for the flash's own aim. */
@@ -311,17 +314,21 @@ export class Magpies {
       m.arm.rotation.x += ((m.state === 'dazed' ? 1.1 : windup) - m.arm.rotation.x) * Math.min(1, dt * 14);
       m.arm.rotation.y = m.state === 'patrol' ? Math.sin(time * 0.9 + m.sway) * 0.28 : 0;
       const heat = m.state === 'patrol' || m.state === 'home' ? m.seen : 1;
-      m.beam.color.copy(CALM).lerp(ANGRY, heat);
-      m.bulb.emissive.copy(m.beam.color);
-      m.beam.opacity = m.state === 'dazed' ? 0 : 0.12 + heat * 0.08;
+      m.beam.colour.copy(CALM).lerp(ANGRY, heat);
+      m.bulb.emissive.copy(m.beam.colour);
+      m.beam.strength.value = m.state === 'dazed' ? 0 : 0.34 + heat * 0.2;
       m.bulb.emissiveIntensity = m.state === 'dazed' ? 0.1 : 3;
     }
     [near, second].forEach((m, i) => {
+      if (i === 1 && this.lent) return;
       const light = this.spots[i];
+      light.angle = HALF_ANGLE;
+      light.distance = 26;
+      light.decay = 1.4;
       const d = i === 0 ? nearD : secondD;
       if (!m || m.state === 'dazed' || d > 80) { light.intensity = 0; return; }
       const yaw = m.facing + m.arm.rotation.y;
-      light.color.copy(m.beam.color);
+      light.color.copy(m.beam.colour);
       light.intensity = 130;
       light.position.set(m.at.x + Math.sin(yaw) * 0.9 + Math.cos(yaw) * 0.3, m.at.y + 1.55, m.at.z + Math.cos(yaw) * 0.9 - Math.sin(yaw) * 0.3);
       light.target.position.set(light.position.x + Math.sin(yaw) * 9, m.at.y + 0.2, light.position.z + Math.cos(yaw) * 9);

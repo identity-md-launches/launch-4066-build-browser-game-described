@@ -8,7 +8,10 @@
 // magpies.ts, their balloons in balloons.ts, generators, coils and the Beacon in
 // machines.ts, the night in sky.ts and rain.ts, sound in audio.ts, the overlay in
 // overlay.ts. The Magpies' flyers are in shrikes.ts and their airship in
-// airship.ts; lightning is in bolts.ts and the lessons in coach.ts.
+// airship.ts; lightning is in bolts.ts and the lessons in coach.ts. What makes it
+// a place: mist in haze.ts, shafts of light in shafts.ts, the way power spreads in
+// wave.ts, cars and boats in traffic.ts, pigeons and gulls in birds.ts, and the
+// dark patch under everything that stands in contacts.ts.
 //
 // How a run goes:
 //   the wing and the line, one guard and one coil: the opening teaches by play;
@@ -26,9 +29,11 @@ import type { Game, GameDefinition, InputState, Kit, RunOptions } from '../platf
 import { Airship, STRIKE_RADIUS } from './airship';
 import { createSound } from './audio';
 import { Balloons } from './balloons';
+import { Birds } from './birds';
 import { Bolts } from './bolts';
 import { buildCity } from './city';
 import { Coach } from './coach';
+import { Contacts } from './contacts';
 import { buildJuno, type Stance } from './juno';
 import { COURT, DISTRICTS, Ground, districtAt, planCity, type Point } from './layout';
 import { buildMachines } from './machines';
@@ -37,8 +42,10 @@ import { DASH_CHARGES, GRAPPLE_RANGE, Mover, RUN } from './mover';
 import { clearOverlay, drawOverlay, type Marker, type Pop } from './overlay';
 import { Particles } from './particles';
 import { buildRain } from './rain';
+import { Scarf } from './scarf';
 import { Shrikes } from './shrikes';
 import { buildSky } from './sky';
+import { Traffic } from './traffic';
 
 const CRANK_SECONDS = 8;
 const WINCH_SECONDS = 5.5;
@@ -90,9 +97,19 @@ function setup(kit: Kit): Game {
   scene.add(particles.points);
   const juno = buildJuno(kit);
   scene.add(juno.group);
+  const scarf = new Scarf(juno.cloth);
+  scene.add(scarf.mesh);
+  const contacts = new Contacts(kit, scene, [
+    ...city.patches,
+    ...plan.generators.map((g) => ({ x: g.x, y: g.y, z: g.z, wide: 8.4, deep: 6.4 })),
+    ...plan.coils.map((c) => ({ x: c.x, y: c.y, z: c.z, wide: 2.6, deep: 2.6 })),
+    ...plan.winches.map((w) => ({ x: w.x, y: w.y, z: w.z, wide: 3.6, deep: 3.6 })),
+  ]);
+  const birds = new Birds(kit, scene, plan);
+  const traffic = new Traffic(kit, scene);
   const sound = createSound(kit);
   const shrikes = new Shrikes(kit, scene, ground);
-  const airship = new Airship(kit, scene, plan, ground);
+  const airship = new Airship(kit, scene, plan, ground, magpies.spots[1]);
   const bolts = new Bolts(kit.reducedMotion ? 0.7 : 1.6);
   scene.add(bolts.mesh);
   const rain = buildRain(kit, scene);
@@ -159,6 +176,10 @@ function setup(kit: Kit): Game {
   let hinted = 0;
   let near = 0;
   let fov = 62;
+  /** A run is being played: false on the title and end screens. */
+  let live = false;
+  let staged = false;
+  let splashIn = 0;
   const focus = new THREE.Vector3();
   const goal = new THREE.Vector3();
   const aim = new THREE.Vector3(0, 0, -1);
@@ -253,7 +274,7 @@ function setup(kit: Kit): Game {
 
   const burstBalloon = (p: Point) => {
     popped += 1;
-    sound.play('pop');
+    sound.play('pop', p);
     particles.burst(p.x, p.y, p.z, 40, 9, 0.8, 0.35, 0.6, 2.2, 2);
   };
 
@@ -261,9 +282,9 @@ function setup(kit: Kit): Game {
     if (airship.state !== 'moored' || airship.winches[index].cut) return;
     airship.cut(index, bolts);
     const w = airship.winches[index].at;
-    sound.play('cable');
+    sound.play('cable', w);
     earn(300, w, 'Cable cut');
-    flare(w, 0xffb070, 260);
+    flare(w, 0xffb070, 130);
     rattle(0.4);
     battery = Math.min(1, battery + 0.5);
     health = Math.min(1, health + 0.15);
@@ -293,7 +314,7 @@ function setup(kit: Kit): Game {
     const downed = men.length + flyers.length;
     dazed += downed;
     earn(50 + downed * 90 + bags.length * 30, mover.at, 'Arc');
-    airship.winches.forEach((w, i) => { if (Math.hypot(w.at.x - mover.at.x, w.at.y - mover.at.y, w.at.z - mover.at.z) < 13) { bolts.strike(chest, w.at, 0x8ff6ff, 0.2, 0.5); cutCable(i); } });
+    airship.winches.forEach((w, i) => { if (Math.hypot(w.at.x - mover.at.x, w.at.y - mover.at.y, w.at.z - mover.at.z) < 13) { bolts.strike(chest, w.at, 0x5fd8e6, 0.1, 0.4); cutCable(i); } });
   };
 
   const strike = () => {
@@ -305,7 +326,7 @@ function setup(kit: Kit): Game {
     const flat = Math.hypot(aim.x, aim.z) || 1;
     const caught = magpies.dazzle(mover.at, aim.x / flat, aim.z / flat, FLASH_RANGE);
     if (caught > 0) { dazed += caught; earn(caught * 50, mover.at, 'Dazzled'); sound.play('daze'); }
-    for (const p of shrikes.fell(mover.at, FLASH_RANGE + 15, aim)) { dazed += 1; earn(90, p, 'Shrike blinded'); sound.play('daze'); particles.burst(p.x, p.y, p.z, 24, 7, 0.6, 0.3, 2, 1.6, 0.8); }
+    for (const p of shrikes.fell(mover.at, FLASH_RANGE + 15, aim)) { dazed += 1; earn(90, p, 'Shrike blinded'); sound.play('daze', p); particles.burst(p.x, p.y, p.z, 24, 7, 0.6, 0.3, 2, 1.6, 0.8); }
     for (const p of balloons.flash(mover.at, aim, FLASH_RANGE + 7)) { burstBalloon(p); earn(30, p, 'Popped'); }
     particles.burst(mover.at.x + aim.x * 1.5, mover.at.y + 1.6 + aim.y, mover.at.z + aim.z * 1.5, 18, 8, 0.3, 0.3, 2, 1.8, 1.3);
   };
@@ -462,7 +483,7 @@ function setup(kit: Kit): Game {
     score += 1000 + Math.round(Math.max(0, 600 - time) * 2 + health * 300);
     sound.play('power');
     sound.crank(0);
-    flare({ x: plan.beacon.x, y: plan.beacon.y + 5, z: plan.beacon.z }, 0xffd08a, 600);
+    flare({ x: plan.beacon.x, y: plan.beacon.y + 5, z: plan.beacon.z }, 0xffd08a, 260);
     particles.burst(plan.beacon.x, plan.beacon.y + 7, plan.beacon.z, 140, 20, 1.8, 0.35, 2.4, 1.8, 0.8, -3);
     coach.say('The Beacon is turning. Every ship in the bay can see the harbour again.', FAREWELL, 9);
   };
@@ -549,10 +570,42 @@ function setup(kit: Kit): Game {
     if (charge >= 1 && Math.random() < dt * 26) particles.emit({ x: at.x + (Math.random() - 0.5) * 2, y: at.y + 0.4 + Math.random() * 1.8, z: at.z + (Math.random() - 0.5) * 2, vx: 0, vy: 1, vz: 0, life: 0.22, size: 0.24, r: 0.6, g: 2.2, b: 2 });
     const siege = airship.state === 'coming' || airship.state === 'moored';
     wet += ((won || farewell > 0 ? 0 : siege ? 1 : airship.state === 'broken' ? 0.35 : 0.1 + lit * 0.22) - wet) * Math.min(1, dt * 0.5);
-    rain.update(clock, camera.position, wet);
+    rain.update(clock, camera.position, wet, velocity);
+    // Drops breaking on the roofs round her.
+    splashIn += dt * wet * (kit.quality === 'low' ? 30 : 80);
+    while (splashIn > 1) {
+      splashIn -= 1;
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.5 + Math.random() * 13;
+      const sx = at.x + Math.cos(a) * r;
+      const sz = at.z + Math.sin(a) * r;
+      const floor = ground.floor(sx, sz, at.y + 2);
+      if (floor > at.y - 9 && floor > 1) particles.emit({ x: sx, y: floor + 0.07, z: sz, vx: 0, vy: 1.1, vz: 0, life: 0.17, size: 0.13, r: 0.3, g: 0.42, b: 0.43, lift: -8 });
+    }
     bolts.update(dt, camera.position);
     sky.update(dt, at, camera.position, (city.power[0] + city.power[1] + city.power[2] + city.power[COURT]) / 4);
-    if (sky.struck()) sound.play('thunder');
+    if (sky.struck()) {
+      sound.play('thunder');
+      // A fork somewhere over the bay, in front of her more often than not.
+      const a = yaw + Math.PI + (Math.random() - 0.5) * 1.7;
+      const foot = { x: at.x + Math.sin(a) * 420, y: 4, z: at.z + Math.cos(a) * 420 };
+      const crown = { x: foot.x + (Math.random() - 0.5) * 130, y: 290, z: foot.z + (Math.random() - 0.5) * 130 };
+      bolts.strike(crown, foot, 0x9fd8e4, 1.5, 0.5, 20);
+      const fork = { x: (crown.x + foot.x) / 2, y: 150, z: (crown.z + foot.z) / 2 };
+      bolts.strike(fork, { x: fork.x + (Math.random() - 0.5) * 190, y: 40, z: fork.z + (Math.random() - 0.5) * 90 }, 0x7fc0d0, 0.8, 0.38, 12);
+    }
+    traffic.update(dt, clock, city.power);
+    const startled = birds.update(dt, clock, at, camera.position);
+    if (startled) sound.play('flock', startled);
+    juno.knot.updateWorldMatrix(true, false);
+    scarf.update(dt, juno.knot, Math.min(1, velocity.length() / 26));
+    scarf.mesh.visible = juno.group.visible;
+    contacts.begin();
+    const below = ground.floor(at.x, at.z, at.y);
+    const high = at.y - below;
+    if (high < 46 && below > 1) contacts.put(at.x, below, at.z, high < 0.6 ? 1.5 : Math.max(0.9, 2.5 - high * 0.03));
+    magpies.stand(contacts);
+    contacts.end();
     city.update(dt, clock, camera.position, particles);
     machines.update(dt, clock, at, airship.state === 'broken', particles);
     kit.renderer.getDrawingBufferSize(size);
@@ -560,7 +613,7 @@ function setup(kit: Kit): Game {
     let engine = 0;
     for (const g of machines.generators) if (g.running) engine = Math.max(engine, 1 - Math.hypot(g.at.x - at.x, g.at.y - at.y, g.at.z - at.z) / 40);
     const danger = over ? 0 : Math.max(magpies.chasing > 0 || marked > 0 ? 1 : magpies.notice * 0.6, shrikes.threats().length > 0 ? 0.9 : 0, health < 0.3 ? 0.7 : 0, battery <= 0 ? 0.8 : 0);
-    sound.update(dt, { lit, rush: mover.mode === 'ground' ? 0 : Math.min(1, velocity.length() / 32), hum: balloons.hum, engine, danger, siege, ship: Math.max(0, 1 - Math.hypot(airship.at.x - at.x, airship.at.y - at.y, airship.at.z - at.z) / 190) });
+    sound.update(dt, { lit, rush: mover.mode === 'ground' ? 0 : Math.min(1, velocity.length() / 32), hum: balloons.hum, engine, danger, siege, rain: wet, ear: at, yaw, ship: Math.max(0, 1 - Math.hypot(airship.at.x - at.x, airship.at.y - at.y, airship.at.z - at.z) / 190) });
   };
 
   /** Throws her away from what hit her. */
@@ -581,8 +634,8 @@ function setup(kit: Kit): Game {
   };
 
   const shrikeEvents = {
-    lock() { sound.play('lock'); coach.teach('shrike'); },
-    dive() { sound.play('dive'); },
+    lock(at: Point) { sound.play('lock', at); coach.teach('shrike'); },
+    dive(at: Point) { sound.play('dive', at); },
     strike(from: Point) {
       if (sinceDash < 0.6) { dodged(from); return; }
       if (!wound(harm * 0.9, 'A Shrike knocked you out of the air.')) return;
@@ -594,12 +647,12 @@ function setup(kit: Kit): Game {
     call(from: Point) {
       const woken = magpies.alert(mover.at, 32);
       if (woken === 0) return;
-      sound.play('call');
+      sound.play('call', from);
       bolts.strike(from, { x: mover.at.x, y: mover.at.y + 1, z: mover.at.z }, 0xff5a36, 0.05, 0.5);
       coach.say('A Shrike has cried out over you. The Magpies here are looking.', 3.5, 2);
     },
     crash(at: Point, balloon: boolean) {
-      sound.play('crash');
+      sound.play('crash', at);
       if (balloon) burstBalloon(at);
       dazed += 1;
       earn(150, at, balloon ? 'Shrike fried' : 'Shrike wrecked');
@@ -621,7 +674,7 @@ function setup(kit: Kit): Game {
     marked(at: Point) { marked = 1.2; sound.play('marked'); flare(at, 0xff5a36, 120); },
     struck(at: Point) {
       marked = 0;
-      sound.play('bolt');
+      sound.play('bolt', at);
       rattle(0.6);
       flare(at, 0xbdfcff, 260);
       particles.burst(at.x, at.y + 0.5, at.z, 80, 14, 0.9, 0.35, 1.2, 2.2, 2.4);
@@ -667,7 +720,7 @@ function setup(kit: Kit): Game {
         if (!up) markers.push({ at: { x: plan.beacon.x, y: plan.beacon.y + 5, z: plan.beacon.z }, label: 'Harbour Beacon', kind: 'beacon' });
       } else if (airship.state === 'moored') {
         hud.objective(`Free the Beacon: ${airship.left} cable${airship.left === 1 ? '' : 's'} left`);
-        for (const w of airship.winches) if (!w.cut) markers.push({ at: { x: w.at.x, y: w.at.y + 3, z: w.at.z }, label: 'Winch', kind: 'winch' });
+        for (const w of airship.winches) if (!w.cut && !(working?.kind === 'winch' && working.at === w.at)) markers.push({ at: { x: w.at.x, y: w.at.y + 3, z: w.at.z }, label: 'Winch', kind: 'winch' });
       } else hud.objective('Get back to the Beacon: the Hoard is coming');
     } else if (g) {
       const missing = COILS_EACH - g.fitted - carried;
@@ -679,7 +732,7 @@ function setup(kit: Kit): Game {
         const local = left.filter((c) => c.district === g.district);
         for (const c of local.length >= missing ? local : left) markers.push({ at: { x: c.at.x, y: c.at.y + 3, z: c.at.z }, label: 'Coil', kind: 'coil' });
       }
-      markers.push({ at: { x: g.at.x, y: g.at.y + 5.4, z: g.at.z }, label: 'Generator', kind: 'generator' });
+      if (working?.kind !== 'generator') markers.push({ at: { x: g.at.x, y: g.at.y + 5.4, z: g.at.z }, label: 'Generator', kind: 'generator' });
     }
     // Running low: point at the nearest cell still on a roof.
     if (battery < 0.35) {
@@ -736,6 +789,31 @@ function setup(kit: Kit): Game {
     look = 0.16;
   };
 
+  /** The title's picture: Juno at the edge of her roof, the dark city and its Beacon ahead of her. */
+  const stage = () => {
+    staged = true;
+    mover.reset(plan.start.x, plan.start.y, plan.start.z - 16.6, Math.PI);
+    city.reset();
+    machines.reset();
+    airship.reset();
+    shrikes.reset();
+    magpies.reset();
+    balloons.reset();
+    lit = 0; safe = 0; battery = 1; health = 1; charge = 0;
+    yaw = 0;
+  };
+  const titleShot = (dt: number) => {
+    drift += dt * (kit.reducedMotion ? 0.03 : 0.11);
+    const tall = camera.aspect < 0.8;
+    yaw = 0.34 + Math.sin(drift) * 0.16;
+    const back = tall ? 7.5 : 5.6;
+    camera.position.set(mover.at.x + Math.sin(yaw) * back, mover.at.y + 2.1 + Math.sin(drift * 0.7) * 0.25, mover.at.z + Math.cos(yaw) * back);
+    camera.lookAt(mover.at.x, mover.at.y + 1.9, mover.at.z);
+    // Wide: she stands right of the card. Upright: the skyline shows above it.
+    if (tall) camera.rotateX(-0.3); else camera.rotateY(camera.aspect > 1.2 ? 0.36 : 0);
+  };
+  let drift = 0;
+
   place();
   placeCamera(0, true);
   return {
@@ -750,6 +828,9 @@ function setup(kit: Kit): Game {
       charge = 0; streak = 0; skims = 0; grounded = 0; held = 0; needle = 0; slipped = 0; marked = 0; farewell = 0; flown = 0; sinceDash = 9; wet = 0.1;
       pops.length = 0;
       burst.intensity = 0;
+      live = true;
+      staged = false;
+      birds.reset();
       place();
       time = 0; score = 0; health = 1; battery = 1; progress = 0; carried = 0; lit = 0;
       safe = 0; hurt = 0; glare = 0; shake = 0; cranking = false; crankTime = 0; over = false; won = false;
@@ -777,13 +858,14 @@ function setup(kit: Kit): Game {
         cranking = false;
         mover.velocity.set(0, 0, 0);
         const t = 1 - Math.max(0, farewell) / FAREWELL;
-        const away = 9 + t * t * 62;
+        const away = (9 + t * t * 62) * (camera.aspect < 0.8 ? 1.45 : 1);
         yaw += full * (kit.reducedMotion ? 0.05 : 0.22);
         focus.set(plan.beacon.x, plan.beacon.y + 3 + t * 4, plan.beacon.z);
         camera.position.set(focus.x + Math.sin(yaw) * away, focus.y + 2 + t * 24, focus.z + Math.cos(yaw) * away);
         camera.lookAt(focus);
         camera.updateMatrixWorld();
-        magpies.update(full, clock, mover.at, 0, 1, false, particles, flockEvents);
+        magpies.lent = airship.state === 'moored';
+      magpies.update(full, clock, mover.at, 0, 1, false, particles, flockEvents);
         shrikes.update(full, clock, mover.at, mover.velocity, false, 1, false, particles, shrikeEvents);
         balloons.update(full, clock, mover.at, 0, camera, particles, false, false);
         airship.update(full, clock, lit, mover.at, mover.velocity, 1, false, particles, bolts, shipEvents);
@@ -860,6 +942,7 @@ function setup(kit: Kit): Game {
       }
 
       placeCamera(dt, false);
+      magpies.lent = airship.state === 'moored';
       magpies.update(dt, clock, mover.at, crankTime > 0.8 ? 1 : 0, pace * (1 + lit * 0.06), true, particles, flockEvents);
       const touched = balloons.update(dt, clock, mover.at, lit / 3, camera, particles, true, mover.mode === 'glide' || mover.mode === 'air');
       if (balloons.skimmed && !touched) skim(balloons.skimmed);
@@ -897,25 +980,38 @@ function setup(kit: Kit): Game {
       else if (health <= 0) finish(false, 'The lights stay out', lastCause || 'You ran out of health.');
     },
     idle(dt: number) {
-      // Title and end screens: the city stays alive and the camera circles it.
+      // Title and end screens: the city stays alive behind the card.
+      live = false;
       cranking = false;
+      if (!over && !staged) stage();
       mover.velocity.multiplyScalar(Math.max(0, 1 - dt * 4));
       yaw += dt * (kit.reducedMotion ? 0.03 : 0.09);
-      const wide = won ? 58 : 11;
+      if (!over) { titleShot(dt); } else {
+      const wide = (won ? 58 : 11) * (camera.aspect < 0.8 ? 1.4 : 1);
       const from = won ? plan.beacon : mover.at;
       goal.set(from.x + Math.sin(yaw) * wide, from.y + (won ? 22 : over ? 5 : 3.4), from.z + Math.cos(yaw) * wide);
       focus.set(from.x, from.y + (won ? 4 : 2.4), from.z);
       camera.position.lerpVectors(focus, goal, won ? 1 : Math.max(0.2, ground.sight(focus, goal, null, 0.3) * 0.97));
       camera.lookAt(focus);
+      // The card stands on the left of a wide view: keep the subject out from behind it.
+      if (camera.aspect > 1.2) camera.rotateY(0.3);
+      }
       aim.set(Math.sin(mover.heading), -0.1, Math.cos(mover.heading));
       if (camera.fov !== 55) { fov = 55; camera.fov = 55; camera.updateProjectionMatrix(); }
       camera.updateMatrixWorld();
+      magpies.lent = airship.state === 'moored';
       magpies.update(dt, clock, mover.at, 0, 1, false, particles, flockEvents);
       balloons.update(dt, clock, mover.at, 0, camera, particles, false, false);
       shrikes.update(dt, clock, mover.at, mover.velocity, false, 1, false, particles, shrikeEvents);
       airship.update(dt, clock, won ? 3 : 0, mover.at, mover.velocity, 1, false, particles, bolts, shipEvents);
       animate(dt);
       clearOverlay(kit.hud.canvas);
+    },
+    resize() {
+      // A phone that is turned over, paused or in the middle of anything, is framed for its new shape at once.
+      if (!live) return;
+      if (farewell <= 0) placeCamera(0, false);
+      if (time > 0 && farewell <= 0) showHud(null);
     },
     snapshot() {
       return {
@@ -936,7 +1032,7 @@ function setup(kit: Kit): Game {
 export const gameDefinition: GameDefinition = {
   title: 'Skyrigger Blackout',
   tagline: 'Glide the dark rooftops. Bring the lights back.',
-  briefing: 'Halden Quay has lost its power, and the Magpies have stolen the copper. Take back two coils for each rooftop generator, crank all three, then free the Harbour Beacon from their airship. Keep off the street, and mind the spark balloons.',
+  briefing: 'Halden Quay has gone dark, and the Magpies have its copper. Win back two coils for each rooftop generator and crank all three, then cut the Magpies\' airship off the Harbour Beacon and light it. Stay off the street and clear of the spark balloons.',
   theme: { accent: '#ff9a5c', ink: '#f6ead2', surface: '#0b2329' },
   actions: { primary: 'Grapple', secondary: 'Flash', jump: 'Jump', dash: 'Boost', use: 'Crank' },
   options: [{ id: 'difficulty', label: 'Night', choices: [{ id: 'breeze', label: 'Light air' }, { id: 'clear', label: 'Steady wind' }, { id: 'storm', label: 'Storm watch' }] }],

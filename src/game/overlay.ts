@@ -172,7 +172,7 @@ export function drawOverlay(canvas: HTMLCanvasElement, layout: HudLayout, s: Ove
     let { x, y } = p;
     const inside = p.ahead && x > l && x < r && y > t && y < b;
     let angle = 0;
-    if (inside && far < 7) continue;
+    if (inside && far < 9) continue;
     if (!inside) {
       const cx = (l + r) / 2;
       const cy = (t + b) / 2;
@@ -210,11 +210,13 @@ export function drawOverlay(canvas: HTMLCanvasElement, layout: HudLayout, s: Ove
     word(text, Math.max(clear.l + half, Math.min(clear.r - half, x)), y + size + 16);
   }
 
+  let dialAt: { x: number; y: number } | null = null;
   if (s.dial) {
     const at = project(s.dial.at);
     if (at.ahead) {
       const x = Math.max(clear.l + 46, Math.min(clear.r - 46, at.x));
       const y = Math.max(clear.t + 72, Math.min(clear.b - 46, at.y));
+      dialAt = { x, y };
       arc(x, y, 26, 9, SHADE, 0, Math.PI * 2);
       arc(x, y, 26, 5, COLOURS.beacon, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, s.dial.progress));
       // The surge: a bright band to catch the needle in.
@@ -275,7 +277,11 @@ export function drawOverlay(canvas: HTMLCanvasElement, layout: HudLayout, s: Ove
     if (!p.ahead || pop.life <= 0) return;
     const half = ctx.measureText(pop.text).width / 2 + 4;
     ctx.globalAlpha = Math.min(1, pop.life * 2);
-    word(pop.text, Math.max(clear.l + half, Math.min(clear.r - half, p.x)), Math.max(clear.t + 44, Math.min(clear.b - 10, p.y - (1.4 - pop.life) * (s.reducedMotion ? 0 : 34) - i * 17)));
+    const x = Math.max(clear.l + half, Math.min(clear.r - half, p.x));
+    let y = p.y - (1.4 - pop.life) * (s.reducedMotion ? 0 : 34) - i * 17;
+    // Never through the crank's dial: step out below it.
+    if (dialAt && Math.abs(x - dialAt.x) < 46 + half && Math.abs(y - dialAt.y) < 56) y = dialAt.y + 60 + i * 17;
+    word(pop.text, x, Math.max(clear.t + 44, Math.min(clear.b - 10, y)));
     ctx.globalAlpha = 1;
   });
 

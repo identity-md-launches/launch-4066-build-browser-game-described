@@ -32,14 +32,14 @@ export class Bolts {
     this.mesh.visible = false;
   }
 
-  strike(from: Point, to: Point, colour: THREE.ColorRepresentation, wide = 0.12, life = 0.32): void {
+  strike(from: Point, to: Point, colour: THREE.ColorRepresentation, wide = 0.12, life = 0.32, jag = 3.2): void {
     const bolt = this.pool.reduce((best, one) => (one.life < best.life ? one : best));
     bolt.from.set(from.x, from.y, from.z);
     bolt.to.set(to.x, to.y, to.z);
     bolt.life = life;
     bolt.full = life;
     bolt.wide = wide;
-    bolt.jag = Math.min(3.2, bolt.from.distanceTo(bolt.to) * 0.07 + 0.12);
+    bolt.jag = Math.min(jag, bolt.from.distanceTo(bolt.to) * 0.07 + 0.12);
     bolt.next = 0;
     bolt.colour.set(colour);
   }

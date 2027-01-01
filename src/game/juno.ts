@@ -1,5 +1,6 @@
-// Juno Vale, line-rigger: coral overalls, cream helmet with goggles, a teal
-// scarf, and a striped sailcloth wing that folds onto her back.
+// Juno Vale, line-rigger: coral overalls with a cream yoke, a cream helmet with
+// goggles and a lamp, a plait, a teal scarf (its ends are in scarf.ts), and a
+// striped sailcloth wing that folds onto her back.
 import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';
 import { clothSkin, metalSkin, sailTexture } from './textures';
@@ -23,6 +24,9 @@ export interface Juno {
   /** Where the line leaves her wrist, and the two wing tips, in the world. */
   wrist: THREE.Object3D;
   tips: THREE.Object3D[];
+  /** Where the scarf's loose ends are tied, and the cloth they are made of. */
+  knot: THREE.Object3D;
+  cloth: THREE.Material;
   /** Turns the helmet lamp's lens on (1) or down (0). */
   lamp(level: number): void;
   update(dt: number, pose: JunoPose): void;
@@ -36,9 +40,16 @@ export function buildJuno(kit: Kit): Juno {
   const fabric = (color: number, roughness = 0.82) => new THREE.MeshStandardMaterial({ color, map: cloth.map, bumpMap: cloth.bump, bumpScale: 0.6, roughness });
   const coral = fabric(0xe8633c);
   const teal = fabric(0x1f8f8b);
+  const ribbon = fabric(0x24a39c);
+  ribbon.side = THREE.DoubleSide;
   const skin = fabric(0xb87552, 0.7);
   const boot = fabric(0x3a2f2c, 0.6);
-  const cream = new THREE.MeshStandardMaterial({ color: 0xf3e6c8, map: metal.map, roughness: 0.36, metalness: 0.15 });
+  const sailor = fabric(0xf3e6c8, 0.85);
+  sailor.side = THREE.DoubleSide;
+  const leather = fabric(0x7a4e33, 0.55);
+  const hair = fabric(0x2b1d1a, 0.5);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x1b4b4c, map: metal.map, roughness: 0.06, metalness: 0.7 });
+  const cream = new THREE.MeshStandardMaterial({ color: 0xf3e6c8, map: metal.map, roughness: 0.3, metalness: 0.12 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xd99a4e, map: metal.map, bumpMap: metal.bump, bumpScale: 0.3, roughness: 0.34, metalness: 0.8 });
   const lens = new THREE.MeshStandardMaterial({ color: 0xfff2cc, map: metal.map, emissive: 0xffe2a4, emissiveIntensity: 2, roughness: 0.2 });
   const sail = new THREE.MeshStandardMaterial({ map: sailTexture(kit), bumpMap: cloth.bump, bumpScale: 0.4, roughness: 0.7, side: THREE.DoubleSide, emissive: 0xe8633c, emissiveIntensity: 0.03 });
@@ -57,45 +68,80 @@ export function buildJuno(kit: Kit): Juno {
     return mesh;
   };
 
-  part(new THREE.CapsuleGeometry(0.19, 0.3, 6, 14), coral, body, 0, 0.26, 0).scale.set(1.12, 1, 0.82);
-  part(new THREE.CylinderGeometry(0.215, 0.2, 0.13, 16), boot, body, 0, 0.02, 0).scale.z = 0.85;
+  // Overalls: one turned shape from hip to shoulder, flattened front to back.
+  const cut = [[0.02, -0.06], [0.17, -0.05], [0.2, 0.02], [0.185, 0.12], [0.18, 0.2], [0.205, 0.32], [0.225, 0.42], [0.2, 0.5], [0.12, 0.555], [0.06, 0.58]].map(([r, y]) => new THREE.Vector2(r, y));
+  const torso = part(new THREE.LatheGeometry(new THREE.SplineCurve(cut).getPoints(22), 22), coral, body);
+  torso.scale.set(1.08, 1, 0.74);
+  // A cream yoke across the chest, a belt with pouches, and braces.
+  part(new THREE.CylinderGeometry(0.212, 0.226, 0.1, 22, 1, true), sailor, body, 0, 0.43, 0).scale.set(1.1, 1, 0.77);
+  part(new THREE.CylinderGeometry(0.212, 0.208, 0.085, 20), boot, body, 0, 0.03, 0).scale.z = 0.78;
+  part(new THREE.BoxGeometry(0.085, 0.07, 0.03), brass, body, 0, 0.03, 0.165);
   for (const s of [-1, 1]) {
-    part(new THREE.BoxGeometry(0.05, 0.46, 0.05), brass, body, s * 0.12, 0.3, 0.135).rotation.x = -0.05;
-    part(new THREE.BoxGeometry(0.09, 0.12, 0.07), brass, body, s * 0.22, 0, 0.04);
+    part(new THREE.BoxGeometry(0.045, 0.5, 0.02), boot, body, s * 0.105, 0.29, 0.155).rotation.x = -0.06;
+    part(new THREE.BoxGeometry(0.045, 0.5, 0.02), boot, body, s * 0.105, 0.29, -0.15).rotation.x = 0.06;
+    part(new THREE.BoxGeometry(0.1, 0.13, 0.075), leather, body, s * 0.205, -0.01, 0.05);
+    part(new THREE.BoxGeometry(0.105, 0.04, 0.082), boot, body, s * 0.205, 0.045, 0.05);
+    part(new THREE.SphereGeometry(0.024, 8, 6), brass, body, s * 0.105, 0.4, 0.172);
   }
   const head = new THREE.Group();
   head.position.y = 0.66;
   body.add(head);
-  part(new THREE.SphereGeometry(0.135, 18, 14), skin, head, 0, 0.06, 0.01);
-  part(new THREE.SphereGeometry(0.175, 20, 10, 0, Math.PI * 2, 0, HALF_PI * 1.05), cream, head, 0, 0.09, -0.01);
-  part(new THREE.CylinderGeometry(0.2, 0.21, 0.025, 20), cream, head, 0, 0.09, 0.02);
-  part(new THREE.TorusGeometry(0.055, 0.018, 8, 14), brass, head, -0.055, 0.055, 0.135);
-  part(new THREE.TorusGeometry(0.055, 0.018, 8, 14), brass, head, 0.055, 0.055, 0.135);
-  part(new THREE.CylinderGeometry(0.05, 0.06, 0.07, 14), lens, head, 0, 0.19, 0.16).rotation.x = HALF_PI;
-  part(new THREE.TorusGeometry(0.125, 0.05, 8, 16), teal, body, 0, 0.55, 0).rotation.x = HALF_PI;
-  const tails = [-0.05, 0.06].map((x, i) => {
-    const tail = new THREE.Group();
-    tail.position.set(x, 0.55, -0.12);
-    body.add(tail);
-    part(new THREE.BoxGeometry(0.1, 0.62 - i * 0.12, 0.018), teal, tail, 0, -0.29 + i * 0.05, 0);
-    return tail;
-  });
+  part(new THREE.CylinderGeometry(0.055, 0.065, 0.12, 12), skin, head, 0, -0.06, 0);
+  part(new THREE.SphereGeometry(0.13, 20, 16), skin, head, 0, 0.06, 0.012).scale.set(0.94, 1.08, 1);
+  part(new THREE.SphereGeometry(0.02, 8, 6), skin, head, 0, 0.035, 0.142);
+  // Dark hair, tied in a plait that hangs out from under the helmet.
+  part(new THREE.SphereGeometry(0.137, 18, 12), hair, head, 0, 0.06, -0.022);
+  const plait = new THREE.Group();
+  plait.position.set(0, 0.0, -0.13);
+  head.add(plait);
+  for (let i = 0; i < 5; i += 1) part(new THREE.SphereGeometry(0.042 - i * 0.004, 10, 8), i === 4 ? coral : hair, plait, 0, -i * 0.06, -i * 0.012).scale.set(1.1, 1, 0.9);
+  // The helmet: a shell with a ridge, a brim deeper in front, and straps.
+  part(new THREE.SphereGeometry(0.172, 26, 14, 0, Math.PI * 2, 0, HALF_PI * 1.04), cream, head, 0, 0.09, -0.008).scale.set(0.98, 0.98, 1.08);
+  part(new THREE.TorusGeometry(0.168, 0.016, 8, 22, Math.PI), coral, head, 0, 0.095, -0.008).rotation.y = HALF_PI;
+  part(new THREE.CylinderGeometry(0.2, 0.212, 0.022, 26), cream, head, 0, 0.09, 0.018).scale.set(0.94, 1, 1.12);
+  for (const s of [-1, 1]) {
+    part(new THREE.BoxGeometry(0.014, 0.16, 0.022), boot, head, s * 0.124, 0.02, 0.02).rotation.x = -0.25;
+    part(new THREE.TorusGeometry(0.046, 0.015, 8, 18), brass, head, s * 0.054, 0.066, 0.13).rotation.y = s * 0.22;
+    part(new THREE.SphereGeometry(0.041, 12, 8), glass, head, s * 0.054, 0.066, 0.122).scale.z = 0.45;
+  }
+  part(new THREE.BoxGeometry(0.264, 0.032, 0.012), boot, head, 0, 0.068, 0.105);
+  part(new THREE.CylinderGeometry(0.046, 0.056, 0.075, 16), brass, head, 0, 0.19, 0.15).rotation.x = HALF_PI;
+  part(new THREE.SphereGeometry(0.042, 14, 10), lens, head, 0, 0.19, 0.188).scale.z = 0.5;
+  // The scarf's wrap. Its loose ends are in scarf.ts.
+  part(new THREE.TorusGeometry(0.112, 0.05, 10, 20), teal, body, 0, 0.565, 0).rotation.x = HALF_PI + 0.12;
+  const knot = new THREE.Object3D();
+  knot.position.set(0, 0.57, -0.13);
+  body.add(knot);
 
   const limb = (x: number, y: number, upper: number, lower: number, thick: number, material: THREE.Material, end: THREE.Material, foot: boolean) => {
     const root = new THREE.Group();
     root.position.set(x, y, 0);
     body.add(root);
-    part(new THREE.CapsuleGeometry(thick, upper - thick, 4, 10), material, root, 0, -upper / 2, 0);
+    // Joints are balls a little wider than the limb, so that nothing gapes when it bends.
+    part(new THREE.SphereGeometry(thick * 1.18, 14, 10), material, root);
+    part(new THREE.CylinderGeometry(thick * 1.12, thick * 0.9, upper, 14), material, root, 0, -upper / 2, 0);
     const joint = new THREE.Group();
     joint.position.y = -upper;
     root.add(joint);
-    part(new THREE.CapsuleGeometry(thick * 0.86, lower - thick, 4, 10), material, joint, 0, -lower / 2, 0);
-    part(foot ? new THREE.BoxGeometry(0.13, 0.11, 0.27) : new THREE.SphereGeometry(0.062, 10, 8), end, joint, 0, -lower, foot ? 0.055 : 0);
-    if (foot) part(new THREE.CylinderGeometry(0.09, 0.085, 0.16, 12), end, joint, 0, -lower + 0.13, 0);
+    part(new THREE.SphereGeometry(thick * 0.93, 12, 10), material, joint);
+    part(new THREE.CylinderGeometry(thick * 0.92, thick * 0.72, lower * 0.8, 14), material, joint, 0, -lower * 0.4, 0);
+    if (foot) {
+      // Knee pad, tall boot with a turned cuff, toe and heel.
+      part(new THREE.SphereGeometry(0.072, 12, 8), brass, joint, 0, -0.005, 0.045).scale.set(0.9, 1.15, 0.55);
+      part(new THREE.CylinderGeometry(0.084, 0.07, 0.2, 14), end, joint, 0, -lower + 0.13, 0);
+      part(new THREE.TorusGeometry(0.08, 0.018, 8, 16), leather, joint, 0, -lower + 0.225, 0).rotation.x = HALF_PI;
+      part(new THREE.CapsuleGeometry(0.06, 0.12, 5, 12), end, joint, 0, -lower + 0.01, 0.055).rotation.x = HALF_PI;
+      part(new THREE.BoxGeometry(0.125, 0.03, 0.27), leather, joint, 0, -lower - 0.045, 0.045);
+    } else {
+      // A gauntlet and a closed hand.
+      part(new THREE.CylinderGeometry(0.062, 0.046, 0.11, 12), leather, joint, 0, -lower * 0.74, 0);
+      part(new THREE.SphereGeometry(0.052, 12, 10), leather, joint, 0, -lower, 0.005).scale.set(0.85, 1.15, 1);
+      part(new THREE.CapsuleGeometry(0.016, 0.035, 4, 8), leather, joint, x > 0 ? -0.045 : 0.045, -lower + 0.01, 0.025);
+    }
     return { root, joint };
   };
-  const armL = limb(-0.26, 0.46, 0.27, 0.27, 0.06, coral, boot, false);
-  const armR = limb(0.26, 0.46, 0.27, 0.27, 0.06, coral, boot, false);
+  const armL = limb(-0.245, 0.455, 0.27, 0.27, 0.058, coral, boot, false);
+  const armR = limb(0.245, 0.455, 0.27, 0.27, 0.058, coral, boot, false);
   const legL = limb(-0.11, 0, 0.42, 0.42, 0.085, coral, boot, true);
   const legR = limb(0.11, 0, 0.42, 0.42, 0.085, coral, boot, true);
   // The line reel on her right wrist.
@@ -137,6 +183,8 @@ export function buildJuno(kit: Kit): Juno {
   cloak.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
   cloak.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   cloak.computeVertexNormals();
+  const sailSpots = cloak.attributes.position as THREE.BufferAttribute;
+  const rest = Float32Array.from(spots);
   part(cloak, sail, wing);
   const spar = (a: THREE.Vector3, b: THREE.Vector3, thick: number) => {
     const mesh = part(new THREE.CylinderGeometry(thick, thick, a.distanceTo(b), 7), brass, wing);
@@ -159,12 +207,14 @@ export function buildJuno(kit: Kit): Juno {
   let lean = 0;
   let stride = 0;
   let roll = 0;
+  let airborne = 0;
+  let dip = 0;
   const ease = (object: THREE.Object3D, x: number, z: number, rate: number) => {
     object.rotation.x += (x - object.rotation.x) * rate;
     object.rotation.z += (z - object.rotation.z) * rate;
   };
   return {
-    group, wrist, tips,
+    group, wrist, tips, knot, cloth: ribbon,
     lamp(level) { lens.emissiveIntensity = 0.15 + level * 1.3; },
     update(dt, pose) {
       const { stance, time, pace } = pose;
@@ -218,11 +268,28 @@ export function buildJuno(kit: Kit): Juno {
         ease(legL.joint, Math.max(0, Math.cos(stride)) * 1.35 * pace, 0, quick);
         ease(legR.joint, Math.max(0, -Math.cos(stride)) * 1.35 * pace, 0, quick);
       }
-      tails.forEach((tail, i) => {
-        const wind = gliding || stance === 'zip' ? 0.25 : stance === 'air' ? 1.4 : 0.35 + pace * 1.1;
-        tail.rotation.x = wind + Math.sin(time * (gliding ? 15 : 6) + i * 1.7) * 0.16;
-        tail.rotation.z = Math.sin(time * 5 + i) * 0.12;
-      });
+      // Knees take the landing, and the shoulders turn against the hips as she runs.
+      if (stance === 'ground' && airborne > 0.25 && pose.rolling <= 0) dip = Math.min(1, 0.35 + airborne * 0.35);
+      airborne = stance === 'ground' || stance === 'crank' ? 0 : airborne + dt;
+      dip = Math.max(0, dip - dt * 3.6);
+      const sink = Math.sin(Math.min(1, dip) * Math.PI * 0.5);
+      body.position.y -= sink * 0.26;
+      body.rotation.x += sink * 0.45;
+      legL.root.rotation.x -= sink * 0.8; legR.root.rotation.x -= sink * 0.6;
+      legL.joint.rotation.x += sink * 1.3; legR.joint.rotation.x += sink * 1.1;
+      body.rotation.y = stance === 'ground' ? swing * 0.16 * pace : 0;
+      head.rotation.y = stance === 'ground' ? -swing * 0.13 * pace + (pace < 0.05 ? Math.sin(time * 0.5) * 0.35 * Math.max(0, Math.sin(time * 0.23)) : 0) : 0;
+      plait.rotation.x = 0.1 + pace * 0.5 + (gliding || stance === 'zip' ? 1.1 : 0) + Math.sin(time * 7 + stride) * 0.1;
+      plait.rotation.z = Math.sin(stride * 0.5) * 0.25 * pace;
+      // The sail fills and ripples with the air going past.
+      const flow = sailSpots;
+      for (let i = 0; i < flow.count; i += 1) {
+        const x = rest[i * 3];
+        const z = rest[i * 3 + 2];
+        const loose = Math.min(1, Math.max(0, (0.9 - z) * 0.55)) * Math.min(1, 1.25 - Math.abs(x) * 0.24);
+        flow.setY(i, rest[i * 3 + 1] + Math.sin(time * 17 + z * 4.5 + Math.abs(x) * 2.2) * 0.022 * loose + loose * 0.05 * Math.max(0, pose.pitch + 0.3));
+      }
+      flow.needsUpdate = wing.visible;
       group.visible = pose.hurt <= 0 || kit.reducedMotion || Math.floor(time * 14) % 2 === 0;
     },
   };

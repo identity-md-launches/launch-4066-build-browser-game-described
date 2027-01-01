@@ -2,6 +2,7 @@
 // lights the roofs, the haze, and the small bright room every surface reflects.
 import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';
+import { layMist } from './haze';
 
 export const HAZE = new THREE.Color(0x12333b);
 const MOON = new THREE.Vector3(-0.55, 0.62, -0.56).normalize();
@@ -21,6 +22,8 @@ uniform vec3 uHaze;
 uniform vec3 uMoon;
 varying vec3 vDir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+// Stars need a hash with no grain in it, or they fall into lines.
+float scatter(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -31,8 +34,8 @@ void main() {
   float up = max(0.0, d.y);
   vec3 col = mix(uHaze, vec3(0.008, 0.028, 0.052), smoothstep(0.0, 0.55, up));
   vec2 cell = floor(d.xz / (0.25 + up) * 90.0);
-  float star = step(0.9965, hash(cell)) * smoothstep(0.12, 0.5, up);
-  col += star * vec3(0.7, 0.85, 0.9) * (0.5 + 0.5 * sin(uTime * 2.0 + hash(cell + 3.0) * 40.0));
+  float star = step(0.9965, scatter(cell)) * smoothstep(0.12, 0.5, up);
+  col += star * vec3(0.7, 0.85, 0.9) * (0.5 + 0.5 * sin(uTime * 2.0 + scatter(cell + 3.0) * 40.0));
   float m = dot(d, uMoon);
   col += vec3(1.5, 1.42, 1.2) * smoothstep(0.99885, 0.9991, m) * (0.75 + 0.25 * noise(d.xy * 70.0));
   col += vec3(0.22, 0.3, 0.3) * pow(max(0.0, m), 48.0);
@@ -78,6 +81,8 @@ function reflections(kit: Kit): THREE.Texture {
   lamp(-10, 12, -10, 3, 5, 6.4, 6);
   lamp(12, -2, 6, 2.4, 7, 3.4, 1.4);
   lamp(-4, -3, 14, 2, 5, 2.6, 1.2);
+  lamp(6, 3, -16, 1.6, 3.4, 2.2, 1.1);
+  lamp(15, 9, -4, 1.4, 1.6, 3.6, 3.4);
   const maker = new THREE.PMREMGenerator(kit.renderer);
   const texture = maker.fromScene(scene, 0.05).texture;
   maker.dispose();
@@ -85,6 +90,7 @@ function reflections(kit: Kit): THREE.Texture {
 }
 
 export function buildSky(kit: Kit, scene: THREE.Scene): Sky {
+  layMist();
   const uniforms = {
     uTime: { value: 0 }, uFlash: { value: 0 }, uWarm: { value: 0 },
     uHaze: { value: HAZE.clone() }, uMoon: { value: MOON.clone() },
@@ -104,7 +110,6 @@ export function buildSky(kit: Kit, scene: THREE.Scene): Sky {
   const fill = new THREE.HemisphereLight(0x8fc6cc, 0x3a2c26, 0.95);
   scene.add(fill);
   const moon = new THREE.DirectionalLight(0xc9ece6, 2.5);
-  moon.castShadow = kit.quality !== 'low';
   const detail = kit.quality === 'high' ? 2048 : 1024;
   moon.shadow.mapSize.set(detail, detail);
   const reach = kit.quality === 'high' ? 62 : 48;
@@ -119,12 +124,13 @@ export function buildSky(kit: Kit, scene: THREE.Scene): Sky {
   scene.add(moon, moon.target);
 
   let flash = 0;
-  let nextStrike = 9;
+  let nextStrike = 7;
   let hit = false;
   const warmHaze = new THREE.Color(0x2c3230);
   return {
     update(dt, at, camera, warm) {
       hit = false;
+      moon.castShadow = kit.quality !== 'low';
       uniforms.uTime.value += dt;
       nextStrike -= dt;
       if (nextStrike <= 0) { nextStrike = 13 + Math.random() * 16; flash = 1; hit = true; }
