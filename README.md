@@ -12,14 +12,14 @@ The sample game is Lamplight: a lamplighter crossing a fogbound ruin at night.
 
 ## This game
 
-`src/game` holds Skyrigger Blackout: glide and grapple across a blacked-out harbour city, take back stolen copper,
+`src/game` holds Gotham Blackout: glide and grapple across a blacked-out harbour city, take back stolen copper,
 crank three rooftop generators, cut the Magpies' airship loose and light the Harbour Beacon. A win takes about three
 to four minutes at a brisk pace, longer for somebody exploring. Three nights set the difficulty: Light air, Steady
 wind and Storm watch. `DESIGN.md` has the design, the rules of a run and the record of what was checked.
 
-The request named the game Gotham Blackout and asked for existing characters. This is an original game with the same
-shape (a blackout, gliding, grappling, three generators, balloons, torch patrols, a last great light), so the title
-and names are its own.
+The title and the city's name are the ones requested. The request also asked for Batman, the Joker and the Bat-Signal.
+They are not in this game: its hero (Juno Vale), its thieves (the Magpies), their spark balloons and its last great light
+(the Harbour Beacon) are original, and fill the same parts in play.
 
 | Action | Keyboard and mouse | Controller |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-// The plan of Halden Quay: where every tower stands, which roofs matter, and
+// The plan of Gotham: where every tower stands, which roofs matter, and
 // what a body can stand on, bump into or hook a line to. Numbers only: the
 // meshes are made from this plan in city.ts.
 

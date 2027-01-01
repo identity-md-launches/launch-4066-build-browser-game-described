@@ -1,4 +1,4 @@
-// The night over Halden Quay: a painted dome with cloud and stars, the moon that
+// The night over Gotham: a painted dome with cloud and stars, the moon that
 // lights the roofs, the haze, and the small bright room every surface reflects.
 import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';

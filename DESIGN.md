@@ -1,19 +1,19 @@
-# Skyrigger Blackout: design
+# Gotham Blackout: design
 
 ## Overview
 
-Skyrigger Blackout is a third-person 3D game played in the browser. Juno Vale, a line-rigger, crosses the
-rooftops of Halden Quay in a power cut. She takes copper coils back from the Magpies, cranks three rooftop
+Gotham Blackout is a third-person 3D game played in the browser. Juno Vale, a line-rigger, crosses the
+rooftops of Gotham in a power cut. She takes copper coils back from the Magpies, cranks three rooftop
 generators, cuts the Magpies' airship loose from the Harbour Beacon, and cranks the Beacon back to life.
 
 One idea carries the look: **a cold teal city that turns warm where the player has been.** Anything asleep is
 teal, slate or dark brick. Anything the player needs, or has switched on, is copper, coral or lamp yellow.
 
-**The name, characters and city are original.** The request named the game Gotham Blackout and asked for Batman,
-the Joker, Gotham and the Bat-Signal. Those belong to someone else, so this game keeps the structure of the
-request (blackout, gliding, grappling, three generators, balloons that hurt, torch patrols, a final light) and has
-its own title, people, places, shapes and colours. The criteria that ask for the exact title and the named
-characters are therefore not met.
+**The title and the city's name are the requested ones; the characters are original.** The request also asked for
+Batman, the Joker, his laughing-gas balloons and the Bat-Signal. Those characters and their emblems belong to someone
+else, so the game does not draw or name them. It keeps the structure of the request (blackout, gliding, grappling,
+three generators, balloons that hurt, torch patrols, a final light) with its own people, shapes and colours. The
+criterion that every name in the description is used is therefore met only for the title and for Gotham.
 
 Two owners share the screen:
 
@@ -192,7 +192,8 @@ each night can be won, not how often.
 
 | Report | What was found | Change and check |
 | --- | --- | --- |
-| Title and characters | The game does not use Gotham Blackout, Batman, the Joker or the Bat-Signal | Kept original on purpose, see the overview |
+| Title and characters, first report | The game did not use Gotham Blackout, Batman, the Joker or the Bat-Signal | Kept original on purpose |
+| Title and characters, second report | True as reported | Title and city are now Gotham Blackout and Gotham, in the title, briefing and win text. The characters stay original, see the overview. Title and briefing read in the drawn export at 1280 by 720, 390 by 844 and 844 by 390, then Play pressed: nothing cut off, no console error, no outside request. The win text was changed in the source and not reached in a run. Build, source check and types pass; the probe result below is from this export |
 | Glow drawn at the pixel ratio twice | True: at 390 by 844 and ratio 2 the targets were 1560 by 3376 for a 780 by 1688 buffer | Sizes are divided by the ratio the composer holds. Real WebGL now allocates 780 by 1688 |
 | Title not restaged after a run | True: the camera stayed at street level, 4.9 m up | The title picture returns (camera at 68.1 m, as on first load) at 1280 by 720 and 390 by 844. Waiting on the end card or turning the phone leaves the end card's picture alone |
 | Balloons never return | True: a popped one stayed gone for the run | Refilled as described under Skims. Tested alone: none returns while she stands at its mooring |
@@ -230,7 +231,7 @@ allow changing:
 - `chrome`: the kit's title card has a border and a shadow (`.toki-panel` in `src/platform/shell.css`).
 - `share`: `index.html` has the title "Game" and no favicon, description, `og:title` or `og:image`.
 
-Completion: **incomplete** against the full request, because of `share`, the changed name, and the frame rate below.
+Completion: **incomplete** against the full request, because of `share`, the requested characters that are not used, and the frame rate below.
 
 ### Limitations
 

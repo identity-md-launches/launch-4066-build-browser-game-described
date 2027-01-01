@@ -390,7 +390,7 @@ export function rippleTexture(kit: Kit): THREE.CanvasTexture {
   return finish(canvas, false);
 }
 
-/** Rooftop signs for businesses of Halden Quay. */
+/** Rooftop signs for businesses of Gotham. */
 export function signTexture(kit: Kit): THREE.CanvasTexture {
   const canvas = kit.canvas2d(512, 512);
   const c = brush(canvas);

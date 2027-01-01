@@ -1,4 +1,4 @@
-// Skyrigger Blackout. The harbour city of Halden Quay has gone dark. Juno Vale,
+// Gotham Blackout. The harbour city of Gotham has gone dark. Juno Vale,
 // line-rigger, crosses the rooftops by wing and by line, takes back the copper
 // coils the Magpies stole, cranks three rooftop generators into life and climbs
 // to the Harbour Beacon to throw the last switch.
@@ -884,7 +884,7 @@ function setup(kit: Kit): Game {
         clearOverlay(kit.hud.canvas);
         if (farewell <= 0) {
           kit.store.set('wins', (Number(kit.store.get('wins')) || 0) + 1);
-          finish(true, 'Halden Quay is lit', 'Three generators running, the airship cut loose, and the Harbour Beacon turning over the water.');
+          finish(true, 'Gotham is lit', 'Three generators running, the airship cut loose, and the Harbour Beacon turning over the water.');
         }
         return;
       }
@@ -1043,9 +1043,9 @@ function setup(kit: Kit): Game {
 }
 
 export const gameDefinition: GameDefinition = {
-  title: 'Skyrigger Blackout',
+  title: 'Gotham Blackout',
   tagline: 'Glide the dark rooftops. Bring the lights back.',
-  briefing: 'Halden Quay has gone dark, and the Magpies have its copper. Win back two coils for each rooftop generator and crank all three, then cut the Magpies\' airship off the Harbour Beacon and light it. Stay off the street and clear of the spark balloons.',
+  briefing: 'Gotham has gone dark, and the Magpies have its copper. You are Juno Vale, line-rigger. Win back two coils for each rooftop generator and crank all three, then cut the Magpies\' airship off the Harbour Beacon and light it. Stay off the street and clear of the spark balloons.',
   theme: { accent: '#ff9a5c', ink: '#f6ead2', surface: '#0b2329' },
   actions: { primary: 'Grapple', secondary: 'Flash', jump: 'Jump', dash: 'Boost', use: 'Crank' },
   options: [{ id: 'difficulty', label: 'Night', choices: [{ id: 'breeze', label: 'Light air' }, { id: 'clear', label: 'Steady wind' }, { id: 'storm', label: 'Storm watch' }] }],
